@@ -9,27 +9,33 @@
 
 专为《HELLDIVERS 2》设计的 Windows 战备快捷输入工具。Rust 版本延续原版的操作方式，并进一步改善了启动速度、资源占用、长时间运行稳定性和 OCR 识别体验。
 
-> 本工具不会读取或修改游戏内存，只通过 Windows 标准输入接口发送按键。请自行了解并遵守游戏及平台规则。
+按键执行始终由 Windows 触发器通过标准输入接口完成。外置 OCR 模式读取屏幕截图；MDL3 挂载模式使用已安装的 HD2 Data Hub 提供战备数据，并通过 MDL3 在游戏内绘制 HUD。
 
 ## 主要功能
 
 - 为常用战备配置独立快捷键，支持键盘、鼠标按键和滚轮。
-- 自由调整战备顺序、锁定固定战备，并保存多套预设。
+- 自由调整战备顺序、锁定固定战备。
 - 提供可调大小、透明度和按键样式的悬浮窗。
 - 支持离线 OCR 自动识别当前战备，无需上传截图或连接云端服务。
 - 支持多显示器和高 DPI 屏幕，可精确框选需要识别的区域。
 - 常驻系统托盘，保留旧版本配置并在首次启动时自动迁移。
-- 主界面采用无边框圆角窗口，保持原版风格并改善显示细节。
+- 主窗口使用黑黄配色和 Astryx 组件，侧栏可切换战备配装、战备库和设置。战备库支持右键收藏，收藏项在「最爱」分组置顶。
 
 ## 下载与安装
 
-1. 前往 [Releases](https://github.com/Ooxygen7/HELLDIVERS2_QuickStratagemTool/releases) 下载最新的 Windows x64 安装包。
-2. 如果旧版本仍在运行，请先从系统托盘彻底退出。
-3. 运行安装程序，完成后启动 **HD2 Macro Terminal**。
+从发布页下载 Windows 10 / 11 x64 安装包。运行前请从系统托盘退出正在使用的触发器。[Releases](https://github.com/Ooxygen7/HELLDIVERS2_QuickStratagemTool/releases)
 
-程序面向 Windows 10 / 11 x64。大多数系统已经自带 WebView2；如果界面无法打开，请先安装最新版 Microsoft Edge WebView2 Runtime。
+- **安装**：双击安装包，选择目录及是否创建桌面快捷方式，点击「安装」。完成后从开始菜单启动触发器。
+- **升级**　启动时自动检查稳定版并在后台下载。「收起到托盘」按钮左侧的圆环显示进度，下载校验完成后点击同一位置的安装图标即可覆盖升级并重新启动。手动运行安装包时，也可通过「浏览」或输入路径更换安装目录。
+- **卸载**：从 Windows 设置的应用列表选择本工具并卸载。需要同时删除配置时，勾选「同时删除用户配置和数据」。
+
+安装器使用 Windows 原生 WPF 界面，可在缺少 WebView2 的机器上先打开。触发器主窗口需要 Microsoft Edge WebView2 Runtime。
 
 ## 快速开始
+
+首次启动时选择 MDL3 挂载模式或外置 OCR 模式。在「设置 → 默认启动方式」中可选择 MDL3、OCR 或「每次询问」，下次启动时生效。原有设置、快捷键和手动配装会保留。
+
+外置 OCR 模式的使用步骤：
 
 1. 打开“战备库”，将需要的战备加入主界面。
 2. 点击战备右侧的绑定按钮，为它设置触发键。
@@ -37,6 +43,22 @@
 4. 进入游戏后按下绑定键，即可自动输入对应战备指令。
 
 建议先在安全环境中测试按键与延迟。不同电脑、键盘和游戏帧率可能需要略微调整等待时间。
+
+## MDL3 挂载模式
+
+需要已部署支持 `MDL3.gui` 的 [MDL3](https://github.com/Zer0TheObserver/MDL3-preview) 和 HD2 Data Hub（开发时核对的接口版本为 MDL3 dev.67 / Data Hub 0.7.0）。
+
+1. 退出游戏，在 Arsenal 导入并部署配套的 `HD2TriggerHUD.zip`（可在设置内打开所在文件夹）。旧的实时 Lua 版本需备份并移走 `Mods/HD2TriggerHUD`，避免重复运行。启动触发器，选择“MDL3挂载模式”。
+2. 首次安装后重启游戏，在 MDL3 设置中启用“战备触发器 HUD / HD2 Trigger HUD”和 Data Hub。
+3. 进入任务后，自动读取本地玩家的自选战备和任务配发战备。沿用原来的快捷键、滚轮选择和执行键；手动锁定的槽位只匹配原战备，不会被其他战备占用。
+   客户端 2.0.13 起，MDL3 列表排除 SOS 信标；黄色任务战备始终在前，“重新补给 → 增援 → 飞鹰重新武装”位于黄色组末尾，之后接其他战备。显示排序保留原有快捷键对应关系。
+4. 点击“悬浮窗”显示或隐藏游戏内 HUD。HUD 仅显示战备图标，选中项带白色高光框。此模式不创建桌面 HUD 窗口，也不运行 OCR。
+
+两种模式均需保持 Windows 触发器运行。搭配客户端 2.0.12 或更新版本，执行时白色覆盖层从覆盖整个图标开始随计时向下退去，完成或取消时立即清空。游戏内打开 MDL3 → MOD 设置 → 战备触发器 HUD，可调横排／竖排、间距、透明度、位置和大小；设置由 MDL3 保存。关闭触发器后 HUD 最多约 3 秒自动隐藏；游戏或 Data Hub 断开后，旧战备绑定会在约 4 秒内清空。
+
+Data Hub 提供常规指令，不包含干扰后的随机指令；未知指令不会执行。当前游戏列表不会覆盖保存的手动配装。重新启动并选择“外置OCR模式”可恢复原流程。
+
+On first launch, choose MDL3 or External OCR. Under Settings → Default startup mode, choose MDL3, OCR, or Ask each time for future launches. MDL3 reads the local player's equipped/granted stratagems through Data Hub and draws the HUD in-game. The Windows trigger handles shortcuts and key injection. Deploy the HD2 Trigger HUD ZIP through Arsenal, remove the old loose Lua version, enable Data Hub and restart the game. Only normal codes are supported. Manual loadouts remain available in OCR mode. The icon-only HUD animates during execution. Layout, spacing, opacity, position and size are configured in the in-game MDL3 MOD settings menu.
 
 ## OCR 自动装配
 
@@ -72,13 +94,21 @@ npm test
 npm run dev
 ```
 
-生成 Windows x64 安装包：
+在 Windows x64 上生成包含安装引擎的单个安装包：
 
 ```powershell
-npm run build
+npm run build:bundle
 ```
 
-安装包会生成在 `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。
+构建使用系统 .NET Framework 4.x 的 64 位 C# 编译器和 WPF 程序集。开发者可编辑 XAML 自定义安装窗口、控件、排版和配色。完整构建及命令行用法见[安装器定制说明](docs/installer-theme.md)。
+
+MDL3 模组的隔离回归测试（Lua 5.1 或更新版本，无需启动游戏）：
+
+```text
+lua scripts/mdl3-hud-regression.lua
+```
+
+这些测试验证协议、断开处理与画布调用；游戏内实际渲染和任务内按键仍需联机环境实测。
 
 ## 许可与声明
 

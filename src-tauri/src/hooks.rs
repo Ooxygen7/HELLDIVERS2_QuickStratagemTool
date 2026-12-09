@@ -125,11 +125,12 @@ enum InputEvent {
     Shutdown,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShortcutConfig {
     #[serde(default)]
     macros: Vec<MacroShortcutConfig>,
+    pause_hotkey: Option<String>,
     ocr_hotkey: Option<String>,
     overlay_visible: bool,
     overlay_up: Option<String>,
@@ -168,12 +169,20 @@ struct NativeMacro {
 #[derive(Clone, Debug, Default)]
 struct ShortcutState {
     macros: Vec<NativeMacro>,
+    pause_hotkey: Option<&'static str>,
+    pause: ShortcutPause,
     ocr_hotkey: Option<&'static str>,
     overlay_up: Option<&'static str>,
     overlay_down: Option<&'static str>,
     overlay_exec: Option<&'static str>,
     calibration: InputFilter,
     triggers: InputFilter,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct ShortcutPause {
+    paused: bool,
+    revision: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -274,8 +283,8 @@ pub fn stop() {
     }
 }
 
-pub fn configure(config: ShortcutConfig, capture_all: bool) -> Result<(), String> {
-    let state = ShortcutState::build(config)?;
+pub fn configure(config: ShortcutConfig, capture_all: bool) -> Result<ShortcutPause, String> {
+    let mut state = ShortcutState::build(config)?;
     let trigger_filter = state.triggers;
     let calibration_filter = state.calibration;
     let _writer = FILTER_UPDATE_LOCK
@@ -288,9 +297,16 @@ pub fn configure(config: ShortcutConfig, capture_all: bool) -> Result<(), String
     // recording a binding. The writer lock prevents overlapping snapshots.
     let was_capturing_all = forwards_all_inputs();
     CAPTURE_ALL_INPUTS.store(true, Ordering::Release);
-    *shortcut_state()
+    let mut current = shortcut_state()
         .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = state;
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.pause = current.pause;
+    if state.pause_hotkey.is_none() && state.pause.paused {
+        state.pause.paused = false;
+        state.pause.revision += 1;
+    }
+    let pause = state.pause;
+    *current = state;
     for (destination, value) in KEY_FILTER.iter().zip(trigger_filter.keys) {
         destination.store(value, Ordering::Release);
     }
@@ -309,7 +325,17 @@ pub fn configure(config: ShortcutConfig, capture_all: bool) -> Result<(), String
         mark_key_released(PRESSED_NUMPAD_ENTER);
     }
     CAPTURE_ALL_INPUTS.store(capture_all, Ordering::Release);
-    Ok(())
+    Ok(pause)
+}
+
+pub fn reserve_shortcut_macro() -> Result<input::MacroRunGuard, String> {
+    let state = shortcut_state()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if state.pause.paused {
+        return Err("Shortcuts are paused".into());
+    }
+    input::reserve()
 }
 
 pub fn diagnostics() -> InputDiagnostics {
@@ -389,6 +415,17 @@ impl ShortcutState {
             });
         }
 
+        state.pause_hotkey = parse_optional_shortcut(config.pause_hotkey, "pause")?;
+        if let Some(key) = state.pause_hotkey {
+            if key.starts_with("Key")
+                || key.starts_with("Digit")
+                || key.strip_prefix("Numpad").is_some_and(|suffix| {
+                    suffix.len() == 1 && suffix.as_bytes()[0].is_ascii_digit()
+                })
+            {
+                return Err("Letters and digits cannot toggle shortcut pause".into());
+            }
+        }
         state.ocr_hotkey = parse_optional_shortcut(config.ocr_hotkey, "OCR")?;
         if config.overlay_visible {
             state.overlay_exec = parse_optional_shortcut(config.overlay_exec, "overlay execute")?;
@@ -396,6 +433,7 @@ impl ShortcutState {
             state.overlay_down = parse_optional_shortcut(config.overlay_down, "overlay down")?;
         }
         for key in [
+            state.pause_hotkey,
             state.ocr_hotkey,
             state.overlay_exec,
             state.overlay_up,
@@ -410,6 +448,9 @@ impl ShortcutState {
     }
 
     fn route(&self, key: &str, pressed: PressedInputs) -> Option<RoutedShortcut> {
+        if self.pause.paused {
+            return None;
+        }
         let mut best_chord: Option<&NativeMacro> = None;
         for binding in &self.macros {
             if binding.chord.key_count < 2 || !binding.chord.matches(key, pressed) {
@@ -440,6 +481,15 @@ impl ShortcutState {
             .find(|binding| binding.chord.matches(key, pressed))
             .cloned()
             .map(RoutedShortcut::Macro)
+    }
+
+    fn toggle_pause_for(&mut self, key: &str) -> Option<ShortcutPause> {
+        if self.pause_hotkey != Some(key) {
+            return None;
+        }
+        self.pause.paused = !self.pause.paused;
+        self.pause.revision += 1;
+        Some(self.pause)
     }
 }
 
@@ -913,10 +963,19 @@ fn forward_events(app: AppHandle, receiver: mpsc::Receiver<InputEvent>) {
                     let _ = emit_binding_edge(&app, edge);
                     continue;
                 }
-                let routed = shortcut_state()
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .route(edge.key, edge.pressed);
+                let mut state = shortcut_state()
+                    .write()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(pause) = state.toggle_pause_for(edge.key) {
+                    if pause.paused {
+                        input::cancel_current();
+                    }
+                    drop(state);
+                    let _ = app.emit_to("main", "shortcut-pause-changed", pause);
+                    continue;
+                }
+                let routed = state.route(edge.key, edge.pressed);
+                drop(state);
                 match routed {
                     Some(RoutedShortcut::Macro(binding)) => {
                         SHORTCUTS_MATCHED.fetch_add(1, Ordering::Relaxed);
@@ -1382,6 +1441,7 @@ fn key_name(vk: u32, scan_code: u32, flags: u32) -> Option<&'static str> {
         0x87 => Some("F24"),
         0x20 => Some("Space"),
         0x09 => Some("Tab"),
+        0x13 => Some("Pause"),
         0x14 => Some("CapsLock"),
         0x1b => Some("Escape"),
         0x08 => Some("Backspace"),
@@ -1510,6 +1570,7 @@ mod tests {
     ) -> ShortcutConfig {
         ShortcutConfig {
             macros,
+            pause_hotkey: None,
             ocr_hotkey: ocr_hotkey.map(str::to_owned),
             overlay_visible,
             overlay_up: None,
@@ -1657,6 +1718,56 @@ mod tests {
             overlay_state.route("F8", pressed_inputs(&["F8"])),
             Some(RoutedShortcut::Action("overlay-exec"))
         ));
+    }
+
+    #[test]
+    fn pause_blocks_all_routes_until_the_next_toggle() {
+        let mut config = shortcut_config(
+            vec![macro_binding("ControlLeft+Digit1", 2)],
+            Some("F8"),
+            true,
+            Some("MouseMiddle"),
+        );
+        config.overlay_up = Some("WheelUp".into());
+        config.overlay_down = Some("WheelDown".into());
+        config.pause_hotkey = Some("Enter".into());
+        let mut state = ShortcutState::build(config).unwrap();
+        let held = pressed_inputs(&["ShiftLeft", "ControlLeft", "Digit1"]);
+        for expected_pause in [true, false] {
+            assert_eq!(
+                state.toggle_pause_for("Enter").unwrap().paused,
+                expected_pause
+            );
+            assert!(state.toggle_pause_for("NumpadEnter").is_none());
+            for key in ["Digit1", "F8", "MouseMiddle", "WheelUp", "WheelDown"] {
+                assert_eq!(state.route(key, held).is_none(), expected_pause);
+            }
+        }
+    }
+
+    #[test]
+    fn pause_binding_is_optional_and_rejects_all_letter_and_digit_aliases() {
+        for key in ["A", "KeyZ", "1", "Digit0", "Numpad9"] {
+            let config = ShortcutConfig {
+                pause_hotkey: Some(key.into()),
+                ..Default::default()
+            };
+            assert!(ShortcutState::build(config).is_err(), "{key}");
+        }
+        for key in ["Enter", "NumpadEnter", "F12", "Pause", "MouseSide2"] {
+            let config = ShortcutConfig {
+                pause_hotkey: Some(key.into()),
+                ..Default::default()
+            };
+            assert_eq!(
+                ShortcutState::build(config).unwrap().pause_hotkey,
+                Some(key)
+            );
+        }
+        assert!(ShortcutState::build(ShortcutConfig::default())
+            .unwrap()
+            .toggle_pause_for("Enter")
+            .is_none());
     }
 
     #[test]

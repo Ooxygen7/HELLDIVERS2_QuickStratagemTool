@@ -44,6 +44,24 @@ pub fn fetch_https(
     accept: &str,
     max_bytes: usize,
 ) -> Result<Vec<u8>, String> {
+    if max_bytes > 16 * 1024 * 1024 {
+        return Err("Metadata exceeds limit".into());
+    }
+    let mut body = Vec::new();
+    stream_https(host, path, accept, max_bytes, |chunk| {
+        body.extend_from_slice(chunk);
+        Ok(())
+    })?;
+    Ok(body)
+}
+
+pub fn stream_https(
+    host: &str,
+    path: &str,
+    accept: &str,
+    max_bytes: usize,
+    mut consume: impl FnMut(&[u8]) -> Result<(), String>,
+) -> Result<(), String> {
     if host.is_empty()
         || host.len() > 253
         || !host.is_ascii()
@@ -61,7 +79,7 @@ pub fn fetch_https(
     {
         return Err("HTTPS Accept header is invalid".to_owned());
     }
-    if max_bytes == 0 || max_bytes > 16 * 1024 * 1024 {
+    if max_bytes == 0 || max_bytes > 256 * 1024 * 1024 {
         return Err("HTTPS response limit is invalid".to_owned());
     }
 
@@ -142,8 +160,9 @@ pub fn fetch_https(
         return Err(format!("HTTPS endpoint returned status {status_code}"));
     }
 
-    let mut body = Vec::with_capacity(max_bytes.min(8 * 1024));
-    let mut buffer = [0_u8; 8 * 1024];
+    let mut received = 0;
+    let mut buffer = vec![0_u8; 64 * 1024];
+    let started = std::time::Instant::now();
     loop {
         let mut bytes_read = 0_u32;
         // SAFETY: request is live and buffer is valid writable storage for its
@@ -161,12 +180,13 @@ pub fn fetch_https(
             break;
         }
         let bytes_read = bytes_read as usize;
-        if body.len() + bytes_read > max_bytes {
+        received += bytes_read;
+        if received > max_bytes || started.elapsed() > std::time::Duration::from_secs(1200) {
             return Err("HTTPS response exceeds the size limit".to_owned());
         }
-        body.extend_from_slice(&buffer[..bytes_read]);
+        consume(&buffer[..bytes_read])?;
     }
-    Ok(body)
+    Ok(())
 }
 
 fn wide_null(value: &str) -> Vec<u16> {

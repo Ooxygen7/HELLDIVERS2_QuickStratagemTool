@@ -9,6 +9,9 @@ pnpm-debug.log*
 target/
 src-tauri/target/
 src-tauri/gen/
+artifacts/
+dist-ui/
+dist-ui-build-*/
 
 # Local configuration, credentials, and user data
 .env

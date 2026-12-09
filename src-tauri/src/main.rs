@@ -4,10 +4,11 @@ mod capture;
 mod catalog;
 mod config;
 mod hooks;
+mod hud_bridge;
 mod input;
 mod legacy;
+mod mdl3;
 mod network;
-mod notices;
 mod ocr;
 mod support;
 mod tray;
@@ -27,8 +28,10 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 struct AppState {
+    update_checking: AtomicBool,
+    ready_update: Mutex<Option<updates::Package>>,
+    hud_bridge: hud_bridge::Bridge,
     data_dir: PathBuf,
-    first_install: bool,
     data_io: Mutex<()>,
     ocr_model_dir: PathBuf,
     migration_report: MigrationReport,
@@ -43,6 +46,55 @@ struct AppState {
     last_toast: Mutex<Option<Value>>,
     toast_generation: AtomicU64,
     startup_usage: Mutex<support::StartupUsage>,
+    first_notice: Mutex<FirstNotice>,
+}
+
+enum FirstNotice {
+    Done,
+    Pending,
+    Reading(std::time::Instant),
+}
+
+#[tauri::command]
+fn begin_first_notice(window: tauri::Window, state: State<'_, AppState>) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("Main window required".into());
+    }
+    let mut notice = state
+        .first_notice
+        .lock()
+        .map_err(|_| "Notice unavailable")?;
+    if matches!(*notice, FirstNotice::Done) {
+        return Ok(false);
+    }
+    *notice = FirstNotice::Reading(std::time::Instant::now());
+    Ok(true)
+}
+
+#[tauri::command]
+async fn confirm_first_notice(window: tauri::Window, app: AppHandle) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Main window required".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut notice = state
+            .first_notice
+            .lock()
+            .map_err(|_| "Notice unavailable")?;
+        match *notice {
+            FirstNotice::Done => Ok(()),
+            FirstNotice::Reading(start) if start.elapsed() >= std::time::Duration::from_secs(3) => {
+                std::fs::remove_file(state.data_dir.join(config::PENDING_NOTICE))
+                    .map_err(|e| e.to_string())?;
+                *notice = FirstNotice::Done;
+                Ok(())
+            }
+            _ => Err("Reading time has not elapsed".into()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 struct WindowPayloads {
@@ -229,7 +281,15 @@ fn migration_status(state: State<'_, AppState>) -> Result<MigrationReport, Strin
 }
 
 #[tauri::command]
-fn set_global_input_filter(config: hooks::ShortcutConfig, capture_all: bool) -> Result<(), String> {
+fn set_global_input_filter(
+    state: State<'_, AppState>,
+    mut config: hooks::ShortcutConfig,
+    capture_all: bool,
+) -> Result<hooks::ShortcutPause, String> {
+    if state.hud_bridge.mode() == hud_bridge::Mode::Pending {
+        config = hooks::ShortcutConfig::default();
+        return hooks::configure(config, false);
+    }
     hooks::configure(config, capture_all)
 }
 
@@ -240,6 +300,11 @@ fn get_input_diagnostics() -> hooks::InputDiagnostics {
 
 #[tauri::command]
 async fn toggle_overlay(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    match state.hud_bridge.mode() {
+        hud_bridge::Mode::Pending => return Err("Select a runtime mode first".into()),
+        hud_bridge::Mode::Mdl3 => return state.hud_bridge.toggle(),
+        hud_bridge::Mode::Ocr => {}
+    }
     // WebviewWindowBuilder::build waits for the Windows event loop. Tauri
     // synchronous commands run on that same loop, so creating an on-demand
     // window from a sync command deadlocks the whole application.
@@ -301,6 +366,7 @@ fn force_exit(app: &AppHandle) {
     }
     input::cancel_and_wait(std::time::Duration::from_millis(250));
     hooks::stop();
+    let _ = state.hud_bridge.select(hud_bridge::Mode::Ocr);
     app.exit(0);
 }
 
@@ -466,11 +532,17 @@ fn get_last_toast(state: State<'_, AppState>) -> Result<Option<Value>, String> {
 }
 
 #[tauri::command]
-async fn execute_macro(payload: input::MacroPayload) -> Result<(), String> {
+async fn execute_macro(
+    state: State<'_, AppState>,
+    payload: input::MacroPayload,
+) -> Result<(), String> {
+    if state.hud_bridge.mode() == hud_bridge::Mode::Pending {
+        return Err("Select a runtime mode first".into());
+    }
     if payload.sequence.is_empty() {
         return Ok(());
     }
-    let guard = input::reserve()?;
+    let guard = hooks::reserve_shortcut_macro()?;
     tauri::async_runtime::spawn_blocking(move || input::execute_reserved(payload, guard))
         .await
         .map_err(|error| format!("Macro task failed: {error}"))?
@@ -507,65 +579,27 @@ async fn dismiss_star_reminders(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn open_mdl3_folder(app: AppHandle) -> Result<(), String> {
+    let folder = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?
+        .join("MDL3");
+    tauri::async_runtime::spawn_blocking(move || {
+        if !folder.join("HD2TriggerHUD.zip").is_file() {
+            return Err("Bundled MDL3 HUD archive is missing".to_owned());
+        }
+        windows::open_in_shell(folder.as_os_str())
+    })
+    .await
+    .map_err(|error| format!("Open MDL3 folder task failed: {error}"))?
+}
+
+#[tauri::command]
 async fn open_github_repository() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(updates::open_repository_page)
         .await
         .map_err(|error| format!("Open GitHub task failed: {error}"))?
-}
-
-#[tauri::command]
-async fn should_show_free_notice(app: AppHandle) -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let result = state
-            .startup_usage
-            .lock()
-            .map_err(|_| "Usage storage is unavailable".to_owned())?
-            .should_show_free_notice(&state.data_dir, state.first_install);
-        result
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-#[tauri::command]
-async fn acknowledge_free_notice(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let result = state
-            .startup_usage
-            .lock()
-            .map_err(|_| "Usage storage is unavailable".to_owned())?
-            .acknowledge_free_notice(&state.data_dir);
-        result
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
-#[tauri::command]
-async fn load_cached_free_notice(app: AppHandle) -> Result<Option<notices::NoticeContent>, String> {
-    let data_dir = app.state::<AppState>().data_dir.clone();
-    tauri::async_runtime::spawn_blocking(move || notices::load_cached(&data_dir))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-#[tauri::command]
-async fn check_free_notice_updates(
-    app: AppHandle,
-) -> Result<Option<notices::NoticeContent>, String> {
-    let data_dir = app.state::<AppState>().data_dir.clone();
-    tauri::async_runtime::spawn_blocking(move || notices::check_for_update(&data_dir))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-#[tauri::command]
-async fn open_bilibili_page() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(updates::open_bilibili_page)
-        .await
-        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -616,20 +650,38 @@ fn get_app_version() -> &'static str {
 }
 
 #[tauri::command]
-async fn check_for_updates() -> Option<updates::UpdateInfo> {
-    match tauri::async_runtime::spawn_blocking(updates::check_for_update).await {
-        Ok(Ok(update)) => update,
-        Ok(Err(_error)) => {
-            #[cfg(debug_assertions)]
-            eprintln!("Update check skipped: {_error}");
-            None
-        }
-        Err(_error) => {
-            #[cfg(debug_assertions)]
-            eprintln!("Update check task failed: {_error}");
-            None
-        }
+async fn check_for_updates(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<Option<String>, String> {
+    if window.label() != "main" {
+        return Err("Main window required".into());
     }
+    let state = app.state::<AppState>();
+    if state.update_checking.swap(true, Ordering::AcqRel) {
+        return Err("Update already in progress".into());
+    }
+    let worker = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let cache = worker
+            .path()
+            .app_local_data_dir()
+            .map_err(|e| e.to_string())?
+            .join("updates");
+        let state = worker.state::<AppState>();
+        let Some(package) = updates::latest(&cache)? else {
+            return Ok(None);
+        };
+        package.download(|percent| {
+            let _ = worker.emit_to("main", "update-progress", percent);
+        })?;
+        let version = package.version.clone();
+        *state.ready_update.lock().map_err(|e| e.to_string())? = Some(package);
+        Ok(Some(version))
+    })
+    .await;
+    state.update_checking.store(false, Ordering::Release);
+    result.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -673,8 +725,33 @@ async fn check_stratagem_catalog_updates(
 }
 
 #[tauri::command]
-fn open_release_download() -> Result<(), String> {
-    updates::open_releases_page()
+async fn install_ready_update(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Main window required".into());
+    }
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = handle.state::<AppState>();
+        let mut ready = state.ready_update.lock().map_err(|e| e.to_string())?;
+        let package = ready.as_ref().ok_or("No verified update available")?;
+        updates::installed_here(
+            handle
+                .config()
+                .product_name
+                .as_deref()
+                .ok_or("Missing product name")?,
+        )?;
+        let _file = package.verified_file()?;
+        let mut command = std::process::Command::new(&package.path);
+        command.args(["/S", "/UPDATE", "/R"]);
+        command.env("HD2_UPDATE_PARENT", std::process::id().to_string());
+        command.spawn().map_err(|e| e.to_string())?;
+        *ready = None;
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    exit_app(&app)
 }
 
 #[tauri::command]
@@ -836,6 +913,27 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry, ()>::new("desktop-menus")
+                .on_webview_ready(|webview| {
+                    let _ = webview.with_webview(|view| {
+                        // SAFETY: Tauri runs this closure on the WebView2 owner thread;
+                        // the controller and settings interfaces live through the call.
+                        let result = unsafe {
+                            view.controller()
+                                .CoreWebView2()
+                                .and_then(|core| core.Settings())
+                                .and_then(|settings| {
+                                    settings.SetAreDefaultContextMenusEnabled(false)
+                                })
+                        };
+                        if let Err(error) = result {
+                            eprintln!("Cannot disable the WebView2 context menu: {error}");
+                        }
+                    });
+                })
+                .build(),
+        )
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
@@ -852,13 +950,16 @@ fn main() {
             let ocr_model_dir = resolve_ocr_model_dir(app.handle());
             let migration_report =
                 config::initialize_data_directory(&data_dir).map_err(std::io::Error::other)?;
-            let first_install = !config::LEGACY_FILES
-                .iter()
-                .any(|name| data_dir.join(name).exists())
-                && !data_dir.join("support-state.json").exists();
             app.manage(AppState {
+                first_notice: Mutex::new(if data_dir.join(config::PENDING_NOTICE).try_exists()? {
+                    FirstNotice::Pending
+                } else {
+                    FirstNotice::Done
+                }),
+                update_checking: AtomicBool::new(false),
+                ready_update: Mutex::new(None),
+                hud_bridge: hud_bridge::Bridge::new(&data_dir),
                 data_dir,
-                first_install,
                 data_io: Mutex::new(()),
                 ocr_model_dir,
                 migration_report,
@@ -882,10 +983,17 @@ fn main() {
                 startup_usage: Mutex::new(support::StartupUsage::default()),
             });
             tray::create(app.handle())?;
+            hooks::configure(hooks::ShortcutConfig::default(), false)
+                .map_err(std::io::Error::other)?;
             hooks::start(app.handle().clone()).map_err(std::io::Error::other)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            begin_first_notice,
+            confirm_first_notice,
+            hud_bridge::select_runtime_mode,
+            windows::size_mdl3_window,
+            mdl3::wait_mdl3_loadout,
             load_data,
             save_data,
             migration_status,
@@ -911,12 +1019,8 @@ fn main() {
             execute_macro,
             take_startup_star_reminder,
             dismiss_star_reminders,
+            open_mdl3_folder,
             open_github_repository,
-            should_show_free_notice,
-            acknowledge_free_notice,
-            load_cached_free_notice,
-            check_free_notice_updates,
-            open_bilibili_page,
             open_ocr_help,
             close_ocr_help_window,
             get_ocr_help_language,
@@ -924,7 +1028,7 @@ fn main() {
             check_for_updates,
             load_cached_stratagem_catalog,
             check_stratagem_catalog_updates,
-            open_release_download,
+            install_ready_update,
             ocr_model_status,
             recognize_ocr_region,
             get_ocr_displays,
