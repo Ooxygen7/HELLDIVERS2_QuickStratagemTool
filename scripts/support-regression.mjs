@@ -34,7 +34,7 @@ function harness({ count = 10, language = "zh", updatePending = false } = {}) {
     }
     return elements.get(id);
   }
-  for (const id of ["sponsor-modal", "star-reminder-modal", "update-modal"]) element(id);
+  for (const id of ["sponsor-modal", "star-reminder-modal", "catalog-update-modal"]) element(id);
   const context = vm.createContext({
     window: { electronAPI: api },
     document: {
@@ -47,13 +47,12 @@ function harness({ count = 10, language = "zh", updatePending = false } = {}) {
       observe() { observers.add(this); }
       disconnect() { observers.delete(this); }
     },
-    checkForStartupUpdate: updatePending
+    checkForStratagemCatalogUpdate: updatePending
       ? () => new Promise(resolve => { releaseUpdate = resolve; })
       : async () => {},
-    checkForStratagemCatalogUpdate: async () => {},
     showInlineStatus: message => errors.push(message),
   });
-  vm.runInContext(`let currentLang = ${JSON.stringify(language)};
+  vm.runInContext(`let currentLang = ${JSON.stringify(language)}, gameSettings = {mdl3Sync:false};
     let pendingStarReminderCount = null, starReminderObserver = null, starReminderBusy = false;
     ${i18nSource}
     ${supportSource}`, context);
@@ -84,11 +83,11 @@ const deferred = harness({ updatePending: true });
 const preparing = deferred.prepare();
 await flush();
 assert.equal(deferred.visible(), false, "wait for update checks");
-deferred.element("update-modal").classList.add("active");
+deferred.element("catalog-update-modal").classList.add("active");
 deferred.release();
 await preparing;
 assert.equal(deferred.visible(), false, "do not cover the update dialog");
-deferred.element("update-modal").classList.remove("active");
+deferred.element("catalog-update-modal").classList.remove("active");
 await flush();
 assert.equal(deferred.visible(), true);
 
@@ -116,8 +115,9 @@ assert.equal(link.visible(), false);
 assert.equal(link.calls.open, 1);
 assert.equal(link.calls.dismiss, 0, "opening GitHub does not silently opt out of future milestones");
 
-assert.match(source, /赞助全凭自愿，但如果可以的话烦请在Github点一个star吧/);
-assert.match(source, /href="https:\/\/github.com\/Ooxygen7\/HELLDIVERS2_QuickStratagemTool"/);
+assert.match(i18nSource, /sponsorImageAlt:\s*"微信赞赏码"/);
+assert.match(i18nSource, /sponsorImageAlt:\s*"WeChat sponsorship QR code"/);
+assert.match(source, /id="btn-settings-github"[^>]+onclick="openGitHubRepository\(\)"/);
 const image = fs.readFileSync(new URL("../ui/assets/sponsor-code.png", import.meta.url));
 assert.equal(image.subarray(1, 4).toString(), "PNG");
 assert.equal(image.readUInt32BE(16), 1221);

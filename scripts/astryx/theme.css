@@ -1,0 +1,68 @@
+/* Shared tokens also reach the Selector's portal in the document body. */
+[data-astryx-theme="neutral"] {
+  --color-background-body: #101010;
+  --color-background-surface: #191919;
+  --color-background-card: #202020;
+  --color-background-popover: #262626;
+  --color-background-muted: #242424;
+  --color-background-inverted: #eeeeee;
+  --color-neutral: #ffffff14;
+  --color-overlay: #000000ca;
+  --color-overlay-hover: #ffffff0e;
+  --color-overlay-pressed: #ffffff20;
+  --color-tint-hover: #ffffff;
+  --color-track: #656565;
+  --color-border: #383838;
+  --color-border-emphasized: #565656;
+  --color-border-control: #777777;
+  --color-text-primary: #f4f4f4;
+  --color-text-secondary: #b8b8b8;
+  --color-text-disabled: #888888;
+  --color-icon-primary: var(--color-text-primary);
+  --color-icon-secondary: var(--color-text-secondary);
+  --color-icon-disabled: var(--color-text-disabled);
+  --color-background-gray: #303030;
+  --color-text-gray: #c8c8c8;
+  --color-shadow: #00000080;
+  --color-accent: #f4df22;
+  --color-accent-muted: #35321b;
+  --color-text-accent: var(--color-accent);
+  --color-icon-accent: var(--color-accent);
+  --color-on-accent: #101010;
+  --color-info: #d2d2d2;
+  --color-info-muted: #303030;
+  --color-text-info: #e2e2e2;
+  --color-on-info: #101010;
+  --color-on-info-muted: var(--color-text-info);
+  --color-success: #dedede;
+  --color-success-muted: #353535;
+  --color-text-success: #ededed;
+  --color-on-success: #101010;
+  --color-on-success-muted: var(--color-text-success);
+  --color-warning: var(--color-accent);
+  --color-warning-muted: var(--color-accent-muted);
+  --color-text-warning: var(--color-accent);
+  --color-on-warning: var(--color-on-accent);
+  --color-on-warning-muted: var(--color-text-warning);
+  --color-error: #ff8075;
+  --color-error-muted: #462d2b;
+  --color-text-error: #ffaaa2;
+  --color-on-error: #101010;
+  --color-on-error-muted: var(--color-text-error);
+  --font-family-body: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+[data-ax-slot]{display:contents}
+/* The controller uses showModal/close, so native open is the state source. */
+dialog.astryx-dialog[open]{display:flex;opacity:1;pointer-events:auto}
+.ax-control-host{min-height:32px}
+[data-control=Selector], [data-control=FileInput]{width:min(260px,100%);min-width:0}
+[data-control=Slider]{display:grid;align-items:center;width:min(160px,100%);min-width:64px}
+.ax-editor{min-width:0}
+.ax-editor:has(input[type=number]){width:6.5rem}
+.ax-editor input{box-sizing:border-box;max-width:100%}
+.ax-editor:has(#lib-search-input){width:100%}
+[hidden]{display:none!important}
+[data-astryx-portal], [data-astryx-layer-root]:not(dialog){z-index:140}
+[data-ax-built=Button]>.astryx-icon,.astryx-icon svg{pointer-events:none}
+.drag-handle[data-ax-built]::after,.empty-click-area[data-ax-built]::before{display:none}
+.lib-check .astryx-icon,.lib-favorite-star .astryx-icon{width:16px;height:16px}

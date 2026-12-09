@@ -3,40 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-        body {
-            width: 100vw; height: 100vh; overflow: hidden;
-            cursor: crosshair; background: rgba(0, 0, 0, 0.32);
-            font-family: system-ui, "Segoe UI", Arial, sans-serif;
-        }
-        #hint {
-            position: fixed; left: 50%; top: 28px; transform: translateX(-50%);
-            padding: 10px 16px; border: 1px solid rgba(255, 232, 10, 0.45);
-            background: rgba(10, 10, 12, 0.92); color: #FFE80A;
-            border-radius: 8px; font-size: 13px; font-weight: 700;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-        }
-        #selection {
-            position: fixed; display: none;
-            border: 2px solid #FFE80A;
-            background: rgba(255, 232, 10, 0.12);
-            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.28), 0 0 18px rgba(255, 232, 10, 0.55);
-        }
-        #size {
-            position: absolute; right: 0; bottom: -28px;
-            padding: 4px 7px; background: #FFE80A; color: #000;
-            border-radius: 4px; font-size: 12px; font-weight: 800;
-        }
-    </style>
+    <link rel="stylesheet" href="./auxiliary.css">
 </head>
-<body>
-    <div id="hint">Drag to select OCR area, Esc to cancel</div>
-    <div id="selection"><div id="size"></div></div>
+<body class="select-window">
+    <div id="hint" data-ax="Toolbar"><span id="select-prompt" data-ax="Text">拖动框选战备栏</span><kbd data-ax="Kbd">Esc</kbd><span id="cancel-prompt" data-ax="Text">取消</span></div>
+    <div id="selection"><span id="size" data-ax="Badge"></span></div>
     <script src="./bridge.js"></script>
     <script>
         const selection = document.getElementById('selection');
         const sizeLabel = document.getElementById('size');
+        window.electronAPI.getOverlaySnapshot().then(snapshot => {
+            if (snapshot?.settings?.language === 'en') {
+                document.documentElement.lang = 'en';
+                document.getElementById('select-prompt').textContent = 'Drag to select stratagems';
+                document.getElementById('cancel-prompt').textContent = 'Cancel';
+            }
+        }).catch(() => {});
         let dragging = false;
         let startX = 0;
         let startY = 0;
@@ -51,8 +33,9 @@
             selection.style.top = `${top}px`;
             selection.style.width = `${width}px`;
             selection.style.height = `${height}px`;
+            selection.classList.toggle('near-top', top < 24);
             const scale = window.devicePixelRatio || 1;
-            sizeLabel.textContent = `${Math.round(width * scale)} x ${Math.round(height * scale)} px`;
+            sizeLabel.textContent = `${Math.round(width * scale)} × ${Math.round(height * scale)} px`;
         }
 
         window.addEventListener('mousedown', (event) => {

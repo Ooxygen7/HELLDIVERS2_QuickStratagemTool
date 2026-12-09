@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { parse } from "parse5";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -26,6 +27,43 @@ checkInlineScripts("ocr-help.html");
 checkInlineScripts("ocr-select.html");
 
 const indexSource = readUiFile("index.html");
+const shellTree = parse(indexSource);
+function nodesUnder(node) {
+  return [node, ...(node.childNodes || []).flatMap(nodesUnder)];
+}
+const shellNodes = nodesUnder(shellTree);
+const layoutStart = indexSource.indexOf("function loadoutRowGap(");
+const layoutEnd = indexSource.indexOf("function observeLoadoutRows(", layoutStart);
+const rowGap = vm.runInNewContext(indexSource.slice(layoutStart, layoutEnd) + "\nloadoutRowGap");
+for (const [height, rowHeight, count] of [[572, 61, 14], [319, 61, 8], [415, 89.5, 8], [125, 100, 3]]) {
+  const step = rowHeight + rowGap(height, rowHeight, count);
+  assert.ok(Math.abs(Math.floor(height / rowHeight) * step - height) < 0.001);
+}
+assert.equal(rowGap(450, 60, 5), 0, "short loadouts retain their natural spacing");
+assert.equal(rowGap(120, 145, 4), 0, "a row taller than the viewport can still be scrolled");
+const withId = (id, nodes = shellNodes) => nodes.find(node => node.attrs?.some(attr => attr.name === "id" && attr.value === id));
+const titlebarButtons = nodesUnder(withId("titlebar")).filter(node => node.tagName === "button");
+assert.deepEqual(titlebarButtons.map(node => node.attrs.find(attr => attr.name === "id").value), ["window-update", "window-tray", "window-minimize", "window-close"]);
+const settingsControls = nodesUnder(withId("settings-modal")).filter(node => node.tagName === "button");
+assert.equal(settingsControls[1], withId("btn-settings-sponsor")); // The header's Save button precedes the scrollable settings.
+assert.equal(settingsControls[2], withId("btn-settings-github"));
+assert.equal(settingsControls[3], withId("language-zh"));
+const sponsor = nodesUnder(withId("sponsor-modal"));
+assert.equal(sponsor.filter(n => n.tagName === "button").length, 1);
+assert.ok(withId("sponsor-code", sponsor) && withId("btn-sponsor-close", sponsor));
+assert.ok(!sponsor.some(node => node.tagName === "a" || (node.nodeName === "#text" && node.value.trim())));
+for (const language of ["zh", "en"]) assert.ok(withId("language-" + language, settingsControls));
+assert.ok(withId("btn-mdl3-folder", settingsControls));
+for (const id of ["nav-loadout", "btn-top-lib"]) {
+  assert.ok(!withId(id).attrs.some(attr => attr.name === "data-icon"));
+}
+const tauriRoot = path.join(root, "src-tauri");
+const bundle = JSON.parse(fs.readFileSync(path.join(tauriRoot, "tauri.conf.json"), "utf8")).bundle;
+const hudDir = path.join(root, "mods", "HD2TriggerHUD");
+const hudVersion = fs.readFileSync(path.join(hudDir, "mod.lua"), "utf8").match(/local mod = \{.*?version = "(\d+\.\d+\.\d+)"/)[1];
+const hudSource = "../mods/HD2TriggerHUD/HD2TriggerHUD-" + hudVersion + ".zip";
+assert.equal(bundle.resources[hudSource], "MDL3/HD2TriggerHUD.zip", "installer must include the matching HUD");
+assert.equal(fs.readFileSync(path.resolve(tauriRoot, hudSource)).readUInt32LE(), 0x04034b50);
 const overlaySource = readUiFile("overlay.html");
 const ocrHelpSource = readUiFile("ocr-help.html");
 const mainSource = fs.readFileSync(path.join(root, "src-tauri", "src", "main.rs"), "utf8");
@@ -38,9 +76,9 @@ const catalogSource = fs.readFileSync(path.join(root, "src-tauri", "src", "catal
 
 assert.match(indexSource, /<div id="titlebar" data-tauri-drag-region="deep">/);
 assert.match(indexSource, /<div class="titlebar-controls" data-tauri-drag-region="false">/);
-assert.match(overlaySource, /<div id="drag-bar" data-tauri-drag-region="deep">/);
+assert.match(overlaySource, /<div id="drag-bar" data-tauri-drag-region="deep"/);
 assert.match(overlaySource, /<button class="lock-btn" data-tauri-drag-region="false"/);
-assert.match(ocrHelpSource, /<div id="titlebar" data-tauri-drag-region="deep">/);
+assert.match(ocrHelpSource, /<div id="titlebar" data-tauri-drag-region="deep"/);
 assert.match(ocrHelpSource, /<button id="close-btn" data-tauri-drag-region="false"/);
 
 assert.match(
@@ -81,13 +119,21 @@ const tauriConfig = JSON.parse(
 );
 const installerHooks = tauriConfig.bundle?.windows?.nsis?.installerHooks;
 assert.equal(installerHooks, "windows/installer-hooks.nsh");
-assert.equal(tauriConfig.version, "2.0.7", "the bundled version must match the application version");
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const packageLock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
-assert.equal(packageJson.version, "2.0.7");
-assert.equal(packageLock.version, "2.0.7");
-assert.equal(packageLock.packages[""].version, "2.0.7");
+assert.equal(tauriConfig.version, packageJson.version, "the bundled version must match the application version");
+assert.equal(packageLock.version, packageJson.version);
+assert.equal(packageLock.packages[""].version, packageJson.version);
 const installerHookSource = fs.readFileSync(path.join(root, "src-tauri", installerHooks), "utf8");
+const installerTemplate = fs.readFileSync(path.join(root, "src-tauri", tauriConfig.bundle.windows.nsis.template), "utf8");
+assert.match(tauriConfig.build.beforeBundleCommand, /build-custom-setup\.mjs prepare$/);
+assert.match(installerHookSource, /^!finalize .*build-custom-setup\.mjs" wrap /m, "publish the custom setup as the bundle entry point");
+assert.match(installerTemplate, /^SilentInstall silent$/m);
+assert.match(installerTemplate, /^SilentUnInstall silent$/m);
+for (const key of ["UninstallString", "QuietUninstallString"]) {
+  const registration = installerTemplate.split(/\r?\n/).find(line => line.includes('"' + key + '"') && line.includes("WriteRegStr"));
+  assert.ok(registration?.includes("$INSTDIR\\uninstall.exe"), key + " must use the custom uninstaller");
+}
 assert.match(installerHookSource, /CheckIfAppIsRunning "HD2 Macro Terminal\.exe"/);
 assert.match(installerHookSource, /CheckIfAppIsRunning "HD2-Trigger\.exe"/);
 assert.doesNotMatch(installerHookSource, /CheckIfAppIsRunning "electron\.exe"/i);
@@ -108,16 +154,15 @@ for (const command of [
   );
 }
 
-assert.match(
-  indexSource,
-  /\.modal-overlay\s*{[\s\S]{0,500}visibility:\s*hidden;[\s\S]{0,500}\.modal-overlay\.active\s*{[^}]*visibility:\s*visible;/,
-  "inactive full-window blur layers must be excluded from rendering",
-);
-assert.match(
-  indexSource,
-  /#global-status\s*{[\s\S]{0,500}visibility:\s*hidden;[\s\S]{0,500}#global-status\.show\s*{[^}]*visibility:\s*visible;/,
-  "the hidden status blur layer must be excluded from rendering",
-);
+const workstationCss = readUiFile("workstation.css");
+assert.match(workstationCss, /\.lib-card\.selected \.lib-check,\.lib-favorite-star\s*\{[^}]*place-items:center/, "both yellow library markers share one centered icon box");
+const astryxThemeCss = fs.readFileSync(path.join(root, "scripts", "astryx", "theme.css"), "utf8");
+assert.match(workstationCss, /\.drag-handle\s*\{[^}]*align-self:\s*stretch[^}]*height:\s*auto\b/, "drag grips must fill the row instead of keeping the template button height");
+assert.match(astryxThemeCss, /\[data-control=Slider\]\s*\{[^}]*display:\s*grid[^}]*align-items:\s*center\b/, "center the visible slider in its taller control host");
+assert.match(workstationCss, /\.modal-overlay\s*\{[^}]*display:\s*none\b/);
+assert.match(workstationCss, /\.modal-overlay\.active\s*\{[^}]*display:\s*flex\b/);
+assert.match(workstationCss, /#global-status\s*\{[^}]*display:\s*none\b/);
+assert.match(workstationCss, /#global-status\.show\s*\{[^}]*display:\s*block\b/);
 assert.match(
   mainSource,
   /if windows::overlay_is_visible\(&app\)\?\s*{[\s\S]{0,300}persist_current_overlay_position\(&app\)\?;[\s\S]{0,200}destroy_window\(&app, "overlay"\)\?;/,
@@ -137,19 +182,18 @@ assert.notEqual(helperEnd, -1, "could not find UI safety helper end marker");
 const context = vm.createContext({});
 vm.runInContext(
   `
-    const MAX_PRESET_NAME_LENGTH = 40;
     const MAX_SLOT_COUNT = 14;
     const EMPTY_IMAGE_SOURCE = "empty-image";
     ${indexSource.slice(helperStart, helperEnd)}
     globalThis.helpers = {
       canonicalGlobalKeyName,
+      normalizePauseHotkey,
       normalizeHotkeyChord,
       normalizeGlobalInputEvent,
       domBindingInputFromCode,
       bindingChordFromInput,
       escapeHtml,
       safeImageSource,
-      normalizeImportedPreset
     };
   `,
   context,
@@ -164,12 +208,15 @@ const {
   bindingChordFromInput,
   escapeHtml,
   safeImageSource,
-  normalizeImportedPreset,
 } = context.helpers;
 assert.equal(canonicalGlobalKeyName("W"), "KeyW");
 assert.equal(canonicalGlobalKeyName("Up"), "ArrowUp");
 assert.equal(canonicalGlobalKeyName("F24"), "F24");
 assert.equal(canonicalGlobalKeyName("NotAKey"), null);
+for (const key of [null, "a", "KeyZ", "1", "Digit0", "Numpad9", "ControlLeft+KeyQ"])
+  assert.equal(context.helpers.normalizePauseHotkey(key), "");
+for (const key of ["Enter", "Pause", "F12", "NumpadAdd", "MouseSide1"])
+  assert.equal(context.helpers.normalizePauseHotkey(key), key);
 assert.equal(normalizeHotkeyChord("F8"), "F8", "legacy single-key bindings must remain valid");
 assert.equal(normalizeHotkeyChord("ControlLeft+1"), "ControlLeft+Digit1");
 assert.equal(normalizeHotkeyChord("ControlLeft+ControlLeft"), null);
@@ -247,26 +294,6 @@ assert.match(meltagunIconSource, /fill="#53bcda"/);
 assert.match(meltagunIconSource, /fill="#ffffee"/);
 assert.match(meltagunIconSource, /fill="#5abeda"/);
 assert.doesNotMatch(meltagunIconSource, /<image\b/i, "the bundled Meltagun icon must remain vector-only");
-
-const validPreset = normalizeImportedPreset({
-  n: "Support",
-  l: [{ s: "wpn_mg", h: "F8", l: true }],
-});
-assert.equal(validPreset.name, "Support");
-assert.equal(validPreset.loadout[0].hotkey, "F8");
-const chordPreset = normalizeImportedPreset({
-  n: "Chord",
-  l: [{ s: "wpn_mg", h: "ControlLeft+Digit1", l: false }],
-});
-assert.equal(chordPreset.loadout[0].hotkey, "ControlLeft+Digit1");
-assert.equal(
-  normalizeImportedPreset({ n: "Bad", l: [{ s: "wpn_mg", h: '\"><img onerror=boom>', l: false }] }),
-  null,
-);
-assert.equal(
-  normalizeImportedPreset({ n: "Too many", l: Array.from({ length: 15 }, () => ({ s: null, h: null })) }),
-  null,
-);
 
 const saveActorStart = indexSource.indexOf("const pendingDataSaves = new Map();");
 const saveActorEnd = indexSource.indexOf("async function initData", saveActorStart);
@@ -363,13 +390,13 @@ saveContext.localStorage.setItem = () => {
   throw new Error("simulated localStorage failure");
 };
 await saveContext.saveActor.saveDataToLocal(
-  "presets.json",
+  "loadout.json",
   { revision: 5 },
-  "presets-fallback",
+  "loadout-fallback",
 );
 await assert.rejects(
   saveContext.window.flushPendingDataSaves(),
-  /Failed to save presets\.json to native storage or local fallback/,
+  /Failed to save loadout\.json to native storage or local fallback/,
   "shutdown flush must surface a double persistence failure",
 );
 
@@ -391,7 +418,7 @@ assert.match(bridgeSource, /onNativeShortcut:.*native-shortcut/);
 assert.match(bridgeSource, /onNativeMacroStarted:.*native-macro-started/);
 assert.match(bridgeSource, /onNativeMacroFinished:.*native-macro-finished/);
 assert.match(bridgeSource, /checkForUpdates:.*check_for_updates/);
-assert.match(bridgeSource, /openReleaseDownload:.*open_release_download/);
+assert.match(bridgeSource, /installReadyUpdate:.*install_ready_update/);
 assert.match(indexSource, /pendingGlobalInputFilter/);
 assert.match(indexSource, /config:\s*buildNativeShortcutConfig\(\)/);
 assert.match(indexSource, /payload:\s*buildMacroPayload\(item\)/);
@@ -436,14 +463,9 @@ assert.match(
   "every overlay show must honor the explicit auto-lock setting",
 );
 assert.match(hooksSource, /pressed_inputs:\s*Vec</, "native events must include the held-input snapshot");
-assert.match(indexSource, /id="txt-update-title">检测到新版本</);
-assert.match(indexSource, /id="btn-update-download"[^>]*>前往下载</);
-assert.match(indexSource, /id="btn-update-later"[^>]*>暂不</);
 assert.match(indexSource, /void prepareStartupStarReminder\(\)/, "startup notifications must not block UI readiness");
-assert.match(indexSource, /Promise\.allSettled\(\[[\s\S]{0,250}checkForStartupUpdate\(\)/, "the reminder must preserve the independent update check");
-assert.match(indexSource, /messageElement\.textContent = message/, "server text must never be injected as HTML");
 assert.match(updatesSource, /update\.unsnow\.online/);
-assert.match(updatesSource, /QuickStratagemTool\/releases\/latest/);
+assert.match(updatesSource, /api\.github\.com/);
 assert.match(networkSource, /WinHttpSetTimeouts/);
 assert.match(updatesSource, /latest_version <= current_version/);
 assert.match(indexSource, /id="txt-catalog-update-title">战备数据库已更新</);
@@ -476,6 +498,7 @@ vm.runInContext(
     let isOverlayVisible = false;
     let overlaySelectedIndex = 0;
     const activeLoadout = [];
+    function currentTriggerLoadout() { return activeLoadout; }
     const gameSettings = {
       ovWidth: 300,
       ovHeight: 550,
@@ -509,80 +532,37 @@ await overlayContext.overlayHarness.toggle();
 assert.equal(overlayContext.overlayHarness.visible(), true, "a lock failure must not mark a visible overlay as hidden");
 assert.equal(overlayToasts.at(-1).isError, true, "an auto-lock failure must be visible to the user");
 
-const updateHelperStart = indexSource.indexOf("function updateUpdateModalText");
-const updateHelperEnd = indexSource.indexOf("window.openGitHubRepository", updateHelperStart);
-assert.notEqual(updateHelperStart, -1, "could not find update modal helpers");
-assert.notEqual(updateHelperEnd, -1, "could not find update modal helper end marker");
-const updateElements = new Map();
-for (const id of [
-  "txt-update-title",
-  "txt-update-msg",
-  "btn-update-download",
-  "btn-update-later",
-  "update-modal",
-]) {
-  const classes = new Set();
-  updateElements.set(id, {
-    textContent: "",
-    focused: false,
-    focus() { this.focused = true; },
-    classList: {
-      add(value) { classes.add(value); },
-      remove(value) { classes.delete(value); },
-      contains(value) { return classes.has(value); },
-    },
-  });
-}
-let updateResponse = null;
-let openedReleasePage = 0;
-const updateContext = vm.createContext({
-  console: { debug() {} },
-  document: { getElementById: (id) => updateElements.get(id) },
-  showInlineStatus() {},
-  window: {
-    electronAPI: {
-      async checkForUpdates() { return updateResponse; },
-      async openReleaseDownload() { openedReleasePage += 1; },
-    },
-  },
-});
-vm.runInContext(
-  `
-    let currentLang = "zh";
-    const i18n = { zh: {
-      updateTitle: "检测到新版本",
-      updateMessage: "当前版本 {current}，最新版本 {latest}。是否前往 GitHub Release 下载？",
-      updateDownload: "前往下载",
-      updateLater: "暂不",
-      msgUpdateOpenFailed: "打开下载页面失败"
-    } };
-    let pendingUpdateInfo = null;
-    ${indexSource.slice(updateHelperStart, updateHelperEnd)}
-    globalThis.updateHarness = {
-      checkForStartupUpdate,
-      closeUpdateModal: window.closeUpdateModal,
-      goToUpdateDownload: window.goToUpdateDownload
-    };
-  `,
-  updateContext,
-  { filename: "index.html:update-modal" },
-);
-await updateContext.updateHarness.checkForStartupUpdate();
-assert.equal(updateElements.get("update-modal").classList.contains("active"), false);
-updateResponse = { currentVersion: "2.0.1", version: "2.0.2" };
-await updateContext.updateHarness.checkForStartupUpdate();
-assert.equal(updateElements.get("txt-update-title").textContent, "检测到新版本");
-assert.match(updateElements.get("txt-update-msg").textContent, /2\.0\.1.*2\.0\.2/);
-assert.equal(updateElements.get("update-modal").classList.contains("active"), true);
-assert.equal(updateElements.get("btn-update-download").focused, true);
-await updateContext.updateHarness.goToUpdateDownload();
-assert.equal(openedReleasePage, 1);
-assert.equal(updateElements.get("update-modal").classList.contains("active"), false);
+const button = {dataset:{},setAttribute(name,value){this[name]=value;}}, circle={style:{}};
+let listener, finishDownload, installed=0, flushed=false;
+const updaterWindow={electronAPI:{
+    onUpdateProgress:async cb=>{listener=cb;return ()=>{};},
+    checkForUpdates:()=>new Promise(resolve=>{finishDownload=resolve;}),
+    installReadyUpdate:async()=>{assert.ok(flushed);installed++;}
+},flushPendingDataSaves:async()=>{flushed=true;}};
+vm.runInNewContext(readUiFile("app-update.js"),{window:updaterWindow,document:{
+    documentElement:{lang:"en"},getElementById:id=>id==="window-update"?button:circle
+}});
+const checking=updaterWindow.hd2AppUpdate.check();
+await new Promise(resolve=>setImmediate(resolve));
+listener(37);
+assert.equal(button.dataset.state,"downloading");
+assert.equal(circle.style.strokeDashoffset,"63");
+assert.equal(button.disabled,true);
+await button.onclick();
+assert.equal(installed,0);
+finishDownload("2.2.0");
+await checking;
+assert.equal(button.dataset.state,"ready");
+assert.equal(button.disabled,false);
+await button.onclick();
+assert.equal(installed,1);
 
 const bridgeCalls = [];
+const browserEvents = new Map();
 let releaseBlockedFlush;
 const bridgeContext = vm.createContext({
   window: {
+    addEventListener: (name, handler) => browserEvents.set(name, handler),
     __TAURI__: {
       core: {
         invoke(command) {
@@ -596,6 +576,13 @@ const bridgeContext = vm.createContext({
   },
 });
 vm.runInContext(bridgeSource, bridgeContext, { filename: "bridge.js" });
+const menuEvent = new Event("contextmenu", { cancelable: true });
+browserEvents.get("contextmenu")(menuEvent);
+assert.equal(menuEvent.defaultPrevented, true);
+assert.equal(menuEvent.cancelBubble, false, "application right-click actions must still receive the event");
+for (const page of fs.readdirSync(path.join(root, "ui")).filter(name => name.endsWith(".html"))) {
+  assert.match(readUiFile(page), /<script src="\.\/bridge\.js"><\/script>/, page);
+}
 const blockedClose = bridgeContext.window.electronAPI.close();
 await new Promise((resolve) => setImmediate(resolve));
 assert.deepEqual(bridgeCalls, ["begin_exit"], "native exit watchdog must start before save flushing");
@@ -603,16 +590,19 @@ releaseBlockedFlush();
 await blockedClose;
 assert.deepEqual(bridgeCalls, ["begin_exit", "window_close"]);
 await bridgeContext.window.electronAPI.checkForUpdates();
-await bridgeContext.window.electronAPI.openReleaseDownload();
-assert.deepEqual(bridgeCalls.slice(-2), ["check_for_updates", "open_release_download"]);
+await bridgeContext.window.electronAPI.installReadyUpdate();
+assert.deepEqual(bridgeCalls.slice(-2), ["check_for_updates", "install_ready_update"]);
 await bridgeContext.window.electronAPI.takeStartupStarReminder();
 await bridgeContext.window.electronAPI.dismissStarReminders();
 await bridgeContext.window.electronAPI.openGitHubRepository();
 assert.deepEqual(bridgeCalls.slice(-3), ["take_startup_star_reminder", "dismiss_star_reminders", "open_github_repository"]);
+await bridgeContext.window.electronAPI.openMdl3Folder();
+assert.equal(bridgeCalls.at(-1), "open_mdl3_folder");
 
 const rejectedBridgeCalls = [];
 const rejectedBridgeContext = vm.createContext({
   window: {
+    addEventListener() {},
     __TAURI__: {
       core: {
         invoke(command, argumentsObject) {
@@ -638,5 +628,6 @@ assert.deepEqual(
 
 await import("./support-regression.mjs");
 await import("./library-favorites-regression.mjs");
-await import("./free-notice-regression.mjs");
+await import("./mdl3-loadout-regression.mjs");
+await import("./runtime-mode-regression.mjs");
 console.log(`UI, native-window, and ${new Set(bundledIcons).size} icon regression tests passed.`);

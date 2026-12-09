@@ -138,6 +138,15 @@ impl Drop for MacroRunGuard {
     }
 }
 
+pub fn cancel_current() {
+    let (lock, changed) = macro_signal();
+    let _state = lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    MACRO_CANCELLED.store(true, Ordering::Release);
+    changed.notify_all();
+}
+
 pub fn cancel_and_wait(timeout: Duration) -> bool {
     let (lock, changed) = macro_signal();
     let state = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -611,6 +620,7 @@ fn virtual_key(name: &str) -> Option<VIRTUAL_KEY> {
         "Space" => VK_SPACE,
         "Tab" => VK_TAB,
         "CapsLock" => VK_CAPITAL,
+        "Pause" => windows::Win32::UI::Input::KeyboardAndMouse::VK_PAUSE,
         "PageUp" => VK_PRIOR,
         "PageDown" => VK_NEXT,
         "Home" => VK_HOME,

@@ -1,0 +1,112 @@
+/* Local theme for the transparent desktop windows and OCR help. */
+:root {
+    --signal: #f4df22;
+    --ink: #101010;
+    --surface: #1c1c1c;
+    --line: #484848;
+    --text: #f5f5f5;
+    --muted: #bbbbbb;
+    font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: transparent; }
+body { color: var(--text); height: 100vh; overflow: hidden; font-family: inherit; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--signal); outline-offset: -3px; }
+#drag-bar, #titlebar { -webkit-app-region: drag; user-select: none; }
+#drag-bar button, #titlebar button { -webkit-app-region: no-drag; }
+#titlebar [data-ax="Text"], #drag-bar [data-ax="Text"], #hint [data-ax="Text"] { font: inherit; color: inherit; }
+#titlebar button .astryx-icon, #drag-bar button .astryx-icon { color: inherit; }
+.help-window { display: flex; flex-direction: column; background: var(--ink); }
+.help-window #titlebar {
+    flex: none; height: 44px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 4px 0 20px; border-bottom: 1px solid var(--line);
+    background: var(--ink); color: var(--signal); font-size: 13px; font-weight: 700; letter-spacing: .08em;
+}
+.help-window #close-btn, .overlay-window .lock-btn {
+    display: grid; place-items: center; width: 34px; min-width: 34px; height: 34px; min-height: 0;
+    padding: 0; color: var(--text); background: transparent; border: 0; border-radius: 3px;
+}
+.help-window #close-btn { font-size: 22px; font-weight: 400; }
+.help-window #close-btn:hover, .overlay-window .lock-btn:hover { background: var(--signal); color: var(--ink); }
+.help-window #content {
+    padding: 30px 32px; color: var(--text); overflow-y: auto; scrollbar-color: var(--line) var(--ink);
+}
+.help-window h1 { margin: 0 0 22px; font-size: 32px; letter-spacing: -.03em; line-height: 1.12; }
+.help-window [data-ax="Section"] { border-top: 1px solid var(--line); padding: 18px 0; }
+.help-window h2 { margin: 0 0 6px; font-size: 16px; line-height: 1.35; color: var(--signal); }
+.help-window #content [data-ax="Text"] { display: block; margin: 0; max-width: 53ch; font-size: 14px; line-height: 1.65; color: var(--muted); }
+
+.overlay-window { user-select: none; display: flex; flex-direction: column; }
+.overlay-window #drag-bar {
+    display: flex; flex: none; align-items: center; justify-content: space-between; height: 36px;
+    margin: 4px 6px 6px; padding: 0 2px 0 12px; background: var(--ink); border-radius: 6px;
+}
+.overlay-window .drag-info { display: flex; gap: 8px; align-items: center; font-size: 12px; font-weight: 600; color: var(--text); }
+.overlay-window .drag-info svg { color: var(--signal); }
+.overlay-window.locked #drag-bar { display: none; }
+.overlay-window #list-container { display: flex; flex-direction: column; gap: 4px; padding: 2px 6px; min-height: 0; overflow: auto; scrollbar-width: none; }
+.overlay-window .stratagem-item {
+    position: relative; display: flex; flex: none; gap: 8px; align-items: center;
+    margin: 0; padding: 4px 6px; min-width: 0; max-width: 100%; border: 0; border-radius: 4px; color: var(--text); background: rgb(16 16 16 / 86%);
+}
+.overlay-window .stratagem-item.selected-box { outline: 2px solid #fff; outline-offset: -2px; }
+.overlay-window .stratagem-item.active-glow { background: var(--signal); color: var(--ink); }
+.overlay-window .icon { display: block; flex: none; width: 40px; height: 40px; object-fit: contain; }
+.overlay-window .hotkey-label {
+    display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 100%; min-width: 0;
+    font: 600 13px/1.2 "Segoe UI Variable Text", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums;
+}
+.overlay-window .hotkey-label [data-ax=Kbd] { display: inline-flex; max-width: 100%; color: inherit; }
+.overlay-window .hotkey-label kbd {
+    display: inline-grid; place-items: center; font: inherit; color: inherit;
+    min-width: 0; min-height: 0; max-width: 100%; height: auto; padding: 0; white-space: normal;
+    overflow-wrap: anywhere; background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+.overlay-window .key-join { font: 500 10px/1 "Segoe UI", sans-serif; opacity: .68; }
+.overlay-window[data-hotkey-style=keycap] .hotkey-label kbd {
+    min-width: 23px; min-height: 24px; padding: 2px 4px 4px; border: 1px solid #bbb; border-bottom: 3px solid #858585; border-radius: 5px;
+    background: linear-gradient(#fafafa, #d8d8d8); color: #171717; font-size: 11px; font-weight: 700;
+    box-shadow: inset 0 1px #fff, 0 1px 1px #0008;
+}
+.overlay-window[data-hotkey-style=keycap] .active-glow kbd { transform: translateY(1px); border-bottom-width: 1px; background: #d3d3d3; }
+@media (max-width: 140px) {
+    .overlay-window #list-container { align-items: flex-start; padding-inline: 2px; }
+    .overlay-window .stratagem-item { width: max-content; flex-wrap: wrap; padding: 3px; gap: 4px; }
+    .overlay-window .hotkey-label { flex: none; gap: 3px; }
+    .overlay-window .hotkey-label kbd { white-space: nowrap; }
+    .overlay-window #drag-bar { margin-inline: 2px; padding-left: 6px; }
+    .overlay-window .drag-info { gap: 3px; }
+}
+.toast-window {
+    display: flex; align-items: center; justify-content: center; user-select: none;
+}
+.toast-window #toast {
+    display: flex; flex-flow: row nowrap; gap: 9px; align-items: center;
+    margin: 0; padding: 12px 18px; border: 1px solid var(--line);
+    background: var(--ink); border-radius: 9px; color: var(--text); max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 12px); overflow-y: auto; overflow-wrap: anywhere; font-size: 15px;
+    line-height: 1.45; font-weight: 600; opacity: 0; transform: translateY(6px); transition: opacity 140ms, transform 140ms;
+}
+.toast-window #toast.show { opacity: 1; transform: none; }
+.toast-window #toast .astryx-icon { color: var(--signal); }
+.toast-window #toast.error .astryx-icon { color: #ff725c; }
+.toast-window #toast-message { color: var(--text); font: inherit; }
+
+.select-window { cursor: crosshair; background: rgb(0 0 0 / 20%); user-select: none; }
+.select-window #hint {
+    position: fixed; display: flex; flex-flow: row nowrap; align-items: center; justify-content: center; gap: 8px;
+    top: 18px; left: 50%; transform: translateX(-50%); z-index: 1; white-space: nowrap; pointer-events: none;
+    background: var(--ink); color: var(--text); border-radius: 7px; padding: 7px 12px; font-size: 13px;
+}
+.select-window #hint kbd { padding: 2px 5px; border-radius: 2px; background: #393939; color: var(--text); font-size: 12px; font-weight: 600; }
+.select-window #selection {
+    position: fixed; display: none; border: 2px solid var(--signal);
+    background: rgb(244 223 34 / 5%); pointer-events: none;
+}
+.select-window #size {
+    position: absolute; left: -2px; top: -22px; padding: 2px 5px; border-radius: 0; background: var(--signal); color: var(--ink);
+    font: 650 11px/16px "Segoe UI", sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.select-window #selection.near-top #size { top: 0; }
+@media (prefers-reduced-motion: reduce) { .toast-window #toast { transition: none; transform: none; } }

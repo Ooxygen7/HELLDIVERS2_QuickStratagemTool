@@ -1,4 +1,6 @@
 (() => {
+  // Cancel the browser menu while allowing the target's own right-click action.
+  window.addEventListener("contextmenu", event => event.preventDefault(), { capture: true });
   const tauri = window.__TAURI__;
   if (!tauri?.core?.invoke || !tauri?.event?.listen) {
     throw new Error("Tauri runtime is unavailable");
@@ -28,10 +30,13 @@
     setGlobalInputFilter: (config, captureAll) => invoke("set_global_input_filter", { config, captureAll }),
     getInputDiagnostics: () => invoke("get_input_diagnostics"),
     onNativeShortcut: (callback) => subscribe("native-shortcut", callback),
+    onShortcutPauseChanged: (callback) => subscribe("shortcut-pause-changed", callback),
     onNativeMacroStarted: (callback) => subscribe("native-macro-started", callback),
     onNativeMacroFinished: (callback) => subscribe("native-macro-finished", callback),
 
     toggleOverlay: () => invoke("toggle_overlay"),
+    selectRuntimeMode: (mode) => invoke("select_runtime_mode", { mode }),
+    sizeMdl3Window: (expanded) => invoke("size_mdl3_window", { expanded }),
     lockOverlay: () => invoke("lock_overlay"),
     unlockOverlay: () => invoke("unlock_overlay"),
     resizeOverlay: (width, height) => invoke("resize_overlay", { width, height }),
@@ -43,6 +48,7 @@
     getOverlaySnapshot: () => invoke("get_overlay_snapshot"),
 
     loadData: (filename) => invoke("load_data", { filename }),
+    waitMdl3Loadout: (previous) => invoke("wait_mdl3_loadout", { previous }),
     saveData: (filename, data) => invoke("save_data", { filename, data }),
 
     onOverlaySettings: (callback) => subscribe("overlay-settings", callback),
@@ -58,13 +64,11 @@
     onShowToast: (callback) => subscribe("show-toast", callback),
 
     takeStartupStarReminder: () => invoke("take_startup_star_reminder"),
+    beginFirstNotice: () => invoke("begin_first_notice"),
+    confirmFirstNotice: () => invoke("confirm_first_notice"),
     dismissStarReminders: () => invoke("dismiss_star_reminders"),
     openGitHubRepository: () => invoke("open_github_repository"),
-    shouldShowFreeNotice: () => invoke("should_show_free_notice"),
-    acknowledgeFreeNotice: () => invoke("acknowledge_free_notice"),
-    loadCachedFreeNotice: () => invoke("load_cached_free_notice"),
-    checkFreeNoticeUpdates: () => invoke("check_free_notice_updates"),
-    openBilibiliPage: () => invoke("open_bilibili_page"),
+    openMdl3Folder: () => invoke("open_mdl3_folder"),
 
     openOcrHelp: (language) => invoke("open_ocr_help", { language }),
     closeOcrHelpWindow: () => invoke("close_ocr_help_window"),
@@ -75,7 +79,8 @@
     checkForUpdates: () => invoke("check_for_updates"),
     loadCachedStratagemCatalog: () => invoke("load_cached_stratagem_catalog"),
     checkStratagemCatalogUpdates: () => invoke("check_stratagem_catalog_updates"),
-    openReleaseDownload: () => invoke("open_release_download"),
+    onUpdateProgress: (callback) => subscribe("update-progress", callback),
+    installReadyUpdate: () => invoke("install_ready_update"),
 
     getOcrDisplays: () => invoke("get_ocr_displays"),
     startOcrRegionSelect: (displayId) => invoke("start_ocr_region_select", { displayId: displayId == null ? null : Number(displayId) }),

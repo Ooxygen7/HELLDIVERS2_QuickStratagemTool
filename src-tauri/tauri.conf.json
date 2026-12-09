@@ -1,10 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "HD2 Macro Terminal Rust",
-  "version": "2.0.9",
+  "version": "2.1.10",
   "identifier": "com.hd2.trigger.rust",
   "build": {
-    "frontendDist": "../ui",
+    "beforeBundleCommand": "node scripts/build-custom-setup.mjs prepare",
+    "frontendDist": "../dist-ui",
+    "beforeBuildCommand": "npm run build:ui",
+    "beforeDevCommand": "npm run build:ui",
     "removeUnusedCommands": true
   },
   "app": {
@@ -13,10 +16,10 @@
       {
         "label": "main",
         "title": "HD2 Macro Terminal",
-        "width": 715,
-        "height": 1030,
-        "minWidth": 715,
-        "minHeight": 1030,
+        "width": 960,
+        "height": 720,
+        "minWidth": 600,
+        "minHeight": 440,
         "decorations": false,
         "resizable": true,
         "shadow": true,
@@ -33,11 +36,16 @@
     "targets": ["nsis"],
     "windows": {
       "nsis": {
+        "template": "windows/installer.nsi",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "languages": ["SimpChinese", "English"],
         "installerHooks": "windows/installer-hooks.nsh"
       }
     },
     "resources": {
-      "resources/": ""
+      "resources/": "",
+      "../mods/HD2TriggerHUD/HD2TriggerHUD-1.1.2.zip": "MDL3/HD2TriggerHUD.zip"
     }
   }
 }

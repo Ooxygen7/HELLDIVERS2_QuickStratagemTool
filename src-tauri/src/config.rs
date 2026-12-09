@@ -14,14 +14,10 @@ use windows::{
     },
 };
 
-pub const LEGACY_FILES: [&str; 4] = [
-    "settings.json",
-    "loadout.json",
-    "presets.json",
-    "custom_strats.json",
-];
+const LEGACY_FILES: [&str; 3] = ["settings.json", "loadout.json", "custom_strats.json"];
 
 const MIGRATION_MARKER: &str = ".legacy-import-v1.json";
+pub const PENDING_NOTICE: &str = ".first-launch-notice";
 const MAX_DATA_FILE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_MARKER_BYTES: u64 = 1024 * 1024;
 
@@ -44,6 +40,13 @@ impl MigrationReport {
 }
 
 pub fn initialize_data_directory(data_dir: &Path) -> Result<MigrationReport, String> {
+    initialize_profile(data_dir, legacy_data_directory().as_deref())
+}
+
+fn initialize_profile(
+    data_dir: &Path,
+    legacy_directory: Option<&Path>,
+) -> Result<MigrationReport, String> {
     fs::create_dir_all(data_dir)
         .map_err(|error| format!("Cannot create app data directory: {error}"))?;
 
@@ -52,6 +55,11 @@ pub fn initialize_data_directory(data_dir: &Path) -> Result<MigrationReport, Str
     }
 
     let marker_path = data_dir.join(MIGRATION_MARKER);
+    let existing_profile = marker_path.is_file()
+        || data_dir.join("support-state.json").is_file()
+        || LEGACY_FILES
+            .iter()
+            .any(|name| data_dir.join(name).is_file());
     if marker_path.is_file() {
         match read_marker(&marker_path) {
             Ok(report) => return Ok(report),
@@ -59,12 +67,7 @@ pub fn initialize_data_directory(data_dir: &Path) -> Result<MigrationReport, Str
         }
     }
 
-    let legacy_directory = legacy_data_directory();
-    let mut report = MigrationReport::empty(
-        legacy_directory
-            .as_deref()
-            .is_some_and(std::path::Path::is_dir),
-    );
+    let mut report = MigrationReport::empty(legacy_directory.is_some_and(Path::is_dir));
 
     if let Some(legacy_directory) = legacy_directory.filter(|path| path.is_dir()) {
         for filename in LEGACY_FILES {
@@ -84,6 +87,11 @@ pub fn initialize_data_directory(data_dir: &Path) -> Result<MigrationReport, Str
         }
     }
 
+    // Write this before the migration marker so an interrupted first launch is retried.
+    if !existing_profile && report.imported_files.is_empty() {
+        atomic_write(&data_dir.join(PENDING_NOTICE), b"1", false)
+            .map_err(|error| format!("Cannot record first launch: {error}"))?;
+    }
     let marker = serde_json::to_vec_pretty(&report)
         .map_err(|error| format!("Cannot serialize migration report: {error}"))?;
     atomic_write(&marker_path, &marker, false)
@@ -261,6 +269,37 @@ mod tests {
         let root = Path::new("C:/temporary");
         assert!(data_file_path(root, "settings.json").is_ok());
         assert!(data_file_path(root, "../settings.json").is_err());
+        assert!(data_file_path(root, "presets.json").is_err());
+    }
+
+    #[test]
+    fn first_launch_notice_survives_restart_and_skips_existing_profiles() {
+        let root = std::env::temp_dir().join(format!(
+            "hd2-first-launch-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let fresh = root.join("fresh");
+        let pending = fresh.join(PENDING_NOTICE);
+        initialize_profile(&fresh, None).unwrap();
+        assert!(pending.is_file());
+        initialize_profile(&fresh, None).unwrap();
+        assert!(pending.is_file());
+        fs::remove_file(&pending).unwrap();
+        initialize_profile(&fresh, None).unwrap();
+        assert!(!pending.exists());
+        let old = root.join("old");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("settings.json"), "{}").unwrap();
+        initialize_profile(&old, None).unwrap();
+        assert!(!old.join(PENDING_NOTICE).exists());
+        let migrated = root.join("migrated");
+        initialize_profile(&migrated, Some(&old)).unwrap();
+        assert!(!migrated.join(PENDING_NOTICE).exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

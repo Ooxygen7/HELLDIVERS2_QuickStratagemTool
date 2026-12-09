@@ -1,16 +1,18 @@
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use windows::{
-    core::{w, PCWSTR},
-    Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
-};
 
 use crate::network;
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    os::windows::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+};
 
 const UPDATE_ENDPOINT_HOST: &str = "update.unsnow.online";
 const UPDATE_ENDPOINT_PATH: &str = "/api/v1/releases/latest";
-const RELEASES_PAGE_URL: &str =
-    "https://github.com/Ooxygen7/HELLDIVERS2_QuickStratagemTool/releases/latest";
+const REPOSITORY: &str = "/Ooxygen7/HELLDIVERS2_QuickStratagemTool";
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -30,47 +32,189 @@ struct ReleasePayload {
     draft: bool,
     #[serde(default)]
     prerelease: bool,
+    #[serde(default)]
+    assets: Vec<Asset>,
 }
 
-pub fn check_for_update() -> Result<Option<UpdateInfo>, String> {
-    let payload = fetch_latest_release()?;
-    available_update(&payload, env!("CARGO_PKG_VERSION"))
+#[derive(Debug, Deserialize)]
+struct Asset {
+    name: String,
+    size: usize,
+    digest: Option<String>,
+    browser_download_url: String,
 }
 
-pub fn open_releases_page() -> Result<(), String> {
-    open_github_page(RELEASES_PAGE_URL)
+#[derive(Clone)]
+pub struct Package {
+    pub version: String,
+    pub path: PathBuf,
+    sha256: String,
+    size: usize,
+    url_path: String,
+}
+
+impl Package {
+    fn select(
+        release: &ReleasePayload,
+        current: &str,
+        cache: &Path,
+    ) -> Result<Option<Self>, String> {
+        let Some(info) = available_update(release, current)? else {
+            return Ok(None);
+        };
+        let filename = format!("HD2.Macro.Terminal.Rust_{}_x64-setup.exe", info.version);
+        let spaced = filename.replacen("HD2.Macro.Terminal.Rust", "HD2 Macro Terminal Rust", 1);
+        let asset = release
+            .assets
+            .iter()
+            .find(|a| a.name == filename || a.name == spaced)
+            .ok_or("No matching Windows x64 installer")?;
+        let sha256 = asset
+            .digest
+            .as_deref()
+            .and_then(|d| d.strip_prefix("sha256:"))
+            .filter(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+            .ok_or("Missing release SHA-256")?;
+        let url_path = format!(
+            "{REPOSITORY}/releases/download/{}/{}",
+            release.tag_name,
+            asset.name.replace(' ', "%20")
+        );
+        if asset.browser_download_url != format!("https://github.com{url_path}")
+            || !(1..=256 * 1024 * 1024).contains(&asset.size)
+        {
+            return Err("Invalid release asset".into());
+        }
+        Ok(Some(Self {
+            path: cache.join(format!("hd2-{}-{}.exe", info.version, &sha256[..12])),
+            version: info.version,
+            size: asset.size,
+            sha256: sha256.to_ascii_lowercase(),
+            url_path,
+        }))
+    }
+
+    pub fn verified_file(&self) -> Result<File, String> {
+        // Keep the read handle (deny writes/deletes) until CreateProcess has opened the same executable.
+        let mut file = OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&self.path)
+            .map_err(|e| e.to_string())?;
+        if file.metadata().map_err(|e| e.to_string())?.len() != self.size as u64 {
+            return Err("Incomplete update".into());
+        }
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            let n = file.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+        if format!("{:x}", hasher.finalize()) != self.sha256 {
+            return Err("Update checksum mismatch".into());
+        }
+        Ok(file)
+    }
+
+    pub fn download(&self, mut progress: impl FnMut(u8)) -> Result<(), String> {
+        progress(0);
+        if self.verified_file().is_ok() {
+            return Ok(());
+        }
+        let parent = self.path.parent().ok_or("Missing cache directory")?;
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let part = self.path.with_extension("part");
+        if self.path.exists() {
+            fs::remove_file(&self.path).map_err(|e| e.to_string())?;
+        }
+        let result = (|| {
+            let mut file = File::create(&part).map_err(|e| e.to_string())?;
+            let mut received = 0;
+            let mut percent = 0;
+            let mut hash = Sha256::new();
+            network::stream_https(
+                "github.com",
+                &self.url_path,
+                "application/octet-stream",
+                self.size,
+                |chunk| {
+                    file.write_all(chunk).map_err(|e| e.to_string())?;
+                    hash.update(chunk);
+                    received += chunk.len();
+                    let next = (received * 100 / self.size) as u8;
+                    if next != percent {
+                        percent = next;
+                        progress(percent);
+                    }
+                    Ok(())
+                },
+            )?;
+            if received != self.size || format!("{:x}", hash.finalize()) != self.sha256 {
+                return Err("Invalid installer size or digest".into());
+            }
+            file.sync_all().map_err(|e| e.to_string())?;
+            drop(file);
+            fs::rename(&part, &self.path).map_err(|e| e.to_string())
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&part);
+        }
+        result
+    }
+}
+
+pub fn latest(cache: &Path) -> Result<Option<Package>, String> {
+    let proxy = fetch_latest_release();
+    if let Ok(release) = &proxy {
+        if available_update(release, env!("CARGO_PKG_VERSION"))?.is_none() {
+            return Ok(None);
+        }
+    }
+    // Anchor the executable digest and location to the project's own GitHub release.
+    let body = network::fetch_https(
+        "api.github.com",
+        &format!("/repos{REPOSITORY}/releases/latest"),
+        "application/vnd.github+json",
+        MAX_RESPONSE_BYTES,
+    )?;
+    let release =
+        serde_json::from_slice(&body).map_err(|e| format!("Invalid GitHub release: {e}"))?;
+    Package::select(&release, env!("CARGO_PKG_VERSION"), cache)
+}
+
+pub fn installed_here(product: &str) -> Result<(), String> {
+    use winreg::{
+        enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WOW64_64KEY},
+        RegKey,
+    };
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(
+            format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{product}"),
+            KEY_READ | KEY_WOW64_64KEY,
+        )
+        .map_err(|_| "请先安装客户端。 / Install the client before applying an update.")?;
+    let folder: String = key
+        .get_value("InstallLocation")
+        .map_err(|e| e.to_string())?;
+    let binary: String = key.get_value("MainBinaryName").map_err(|e| e.to_string())?;
+    let current = std::env::current_exe()
+        .and_then(fs::canonicalize)
+        .map_err(|e| e.to_string())?;
+    let installed = fs::canonicalize(Path::new(folder.trim_matches('"')).join(binary))
+        .map_err(|e| e.to_string())?;
+    if installed != current {
+        return Err("请从安装位置启动客户端。 / Open the installed client to update.".into());
+    }
+    Ok(())
 }
 
 pub fn open_repository_page() -> Result<(), String> {
-    open_github_page("https://github.com/Ooxygen7/HELLDIVERS2_QuickStratagemTool")
-}
-
-pub fn open_bilibili_page() -> Result<(), String> {
-    open_github_page("https://space.bilibili.com/86682017")
-}
-
-fn open_github_page(url: &str) -> Result<(), String> {
-    let url = wide_null(url);
-    // SAFETY: all strings are valid, nul-terminated UTF-16 buffers that remain
-    // alive for the synchronous ShellExecuteW call. No window handle is needed.
-    let result = unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            PCWSTR(url.as_ptr()),
-            PCWSTR::null(),
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    let result_code = result.0 as usize;
-    if result_code <= 32 {
-        Err(format!(
-            "Windows could not open the GitHub page (code {result_code})"
-        ))
-    } else {
-        Ok(())
-    }
+    crate::windows::open_in_shell(
+        "https://github.com/Ooxygen7/HELLDIVERS2_QuickStratagemTool".as_ref(),
+    )
 }
 
 fn fetch_latest_release() -> Result<ReleasePayload, String> {
@@ -117,10 +261,6 @@ fn parse_release_tag(tag: &str) -> Result<Version, String> {
     Version::parse(tag).map_err(|error| format!("Invalid GitHub Release tag {tag:?}: {error}"))
 }
 
-fn wide_null(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +271,7 @@ mod tests {
             name: Some("Stable release".to_owned()),
             draft: false,
             prerelease: false,
+            assets: Vec::new(),
         }
     }
 
@@ -169,6 +310,61 @@ mod tests {
     #[test]
     fn rejects_non_semver_release_tags() {
         assert!(available_update(&payload("latest"), "2.0.1").is_err());
+    }
+
+    #[test]
+    fn cached_update_requires_expected_length_and_digest() {
+        let folder = std::env::temp_dir().join(format!("hd2-verify-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let mut release = payload("v.2.1.9");
+        let name = "HD2.Macro.Terminal.Rust_2.1.9_x64-setup.exe";
+        release.assets.push(Asset {
+            name: name.into(),
+            size: 3,
+            digest: Some(format!("sha256:{:x}", Sha256::digest(b"abc"))),
+            browser_download_url: format!(
+                "https://github.com{REPOSITORY}/releases/download/v.2.1.9/{name}"
+            ),
+        });
+        let package = Package::select(&release, "2.1.8", &folder)
+            .unwrap()
+            .unwrap();
+        for invalid in [&b"short"[..], b"bad"] {
+            fs::write(&package.path, invalid).unwrap();
+            assert!(package.verified_file().is_err());
+        }
+        fs::write(&package.path, b"abc").unwrap();
+        package.download(|_| {}).unwrap();
+        release.assets[0].browser_download_url = "https://example.org/fake.exe".into();
+        assert!(Package::select(&release, "2.1.8", &folder).is_err());
+        fs::remove_file(package.path).unwrap();
+        fs::remove_dir(folder).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires the published GitHub Windows release"]
+    fn downloads_and_verifies_published_asset() {
+        let proxy = fetch_latest_release().unwrap();
+        let body = network::fetch_https(
+            "api.github.com",
+            &format!("/repos{REPOSITORY}/releases/latest"),
+            "application/vnd.github+json",
+            MAX_RESPONSE_BYTES,
+        )
+        .unwrap();
+        let release: ReleasePayload = serde_json::from_slice(&body).unwrap();
+        assert_eq!(proxy.tag_name, release.tag_name);
+        let dir =
+            std::env::temp_dir().join(format!("hd2-published-download-{}", std::process::id()));
+        let package = Package::select(&release, "0.0.0", &dir).unwrap().unwrap();
+        let mut progress = Vec::new();
+        package.download(|p| progress.push(p)).unwrap();
+        assert_eq!(progress.first(), Some(&0));
+        assert_eq!(progress.last(), Some(&100));
+        assert!(progress.windows(2).all(|w| w[0] < w[1]));
+        drop(package.verified_file().unwrap());
+        fs::remove_file(package.path).unwrap();
+        fs::remove_dir(dir).unwrap();
     }
 
     #[test]

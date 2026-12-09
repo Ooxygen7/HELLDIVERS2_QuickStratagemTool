@@ -1,9 +1,42 @@
 use crate::ocr::OcrDisplay;
+use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder,
 };
-use windows::Win32::{Foundation::RECT, UI::WindowsAndMessaging::GetWindowRect};
+use windows::{
+    core::{w, PCWSTR},
+    Win32::{
+        Foundation::RECT,
+        UI::{
+            Shell::ShellExecuteW,
+            WindowsAndMessaging::{GetWindowRect, SW_SHOWNORMAL},
+        },
+    },
+};
+
+/// Open an application-owned folder or a fixed project URL with the Windows shell.
+pub fn open_in_shell(target: &OsStr) -> Result<(), String> {
+    let target: Vec<u16> = target.encode_wide().chain(std::iter::once(0)).collect();
+    // SAFETY: target and the static verb are nul-terminated UTF-16 and live through the call.
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(target.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    let code = result.0 as isize;
+    if code <= 32 {
+        return Err(format!(
+            "Windows could not open the requested item (code {code})"
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,6 +49,9 @@ const TOAST_BASE_HEIGHT: f64 = 110.0;
 const TOAST_MAX_HEIGHT: f64 = 260.0;
 
 pub fn ensure_overlay_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+    if crate::hud_bridge::mode(app) != crate::hud_bridge::Mode::Ocr {
+        return Err("External overlay is disabled in this mode".into());
+    }
     if let Some(window) = app.get_webview_window("overlay") {
         return Ok(window);
     }
@@ -148,7 +184,73 @@ pub fn hide_main(app: &AppHandle) -> Result<(), String> {
     main_window(app)?.hide().map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+pub async fn size_mdl3_window(app: AppHandle, expanded: bool) -> Result<(), String> {
+    if crate::hud_bridge::mode(&app) != crate::hud_bridge::Mode::Mdl3 {
+        return Err("Mini window requires MDL3 mode".into());
+    }
+    let window = main_window(&app)?;
+    let resize = || -> tauri::Result<()> {
+        let monitor = window
+            .current_monitor()?
+            .ok_or_else(|| std::io::Error::other("Main window monitor is unavailable"))?;
+        let area = monitor.work_area();
+        let scale = monitor.scale_factor();
+        if window.is_maximized()? {
+            window.unmaximize()?;
+        }
+        // Even a frameless Windows window can have a non-client resize border.
+        let outer = window.outer_size()?;
+        let inner = window.inner_size()?;
+        let available = PhysicalSize::new(
+            area.size
+                .width
+                .saturating_sub(outer.width.saturating_sub(inner.width)),
+            area.size
+                .height
+                .saturating_sub(outer.height.saturating_sub(inner.height)),
+        )
+        .to_logical::<f64>(scale);
+        let (width, height, min_width, min_height): (f64, f64, f64, f64) = if expanded {
+            (640.0, 600.0, 460.0, 360.0)
+        } else {
+            (360.0, 196.0, 320.0, 184.0)
+        };
+        let target = LogicalSize::new(width.min(available.width), height.min(available.height));
+        let pos = window.outer_position()?;
+        window.set_min_size(Some(LogicalSize::new(
+            min_width.min(target.width),
+            min_height.min(target.height),
+        )))?;
+        window.set_size(target)?;
+        let physical = window.outer_size()?;
+        let x = pos.x.clamp(
+            area.position.x,
+            area.position.x + area.size.width.saturating_sub(physical.width) as i32,
+        );
+        let y = pos.y.clamp(
+            area.position.y,
+            area.position.y + area.size.height.saturating_sub(physical.height) as i32,
+        );
+        if (x, y) != (pos.x, pos.y) {
+            window.set_position(PhysicalPosition::new(x, y))?;
+        }
+        Ok(())
+    };
+    resize().map_err(|error| error.to_string())
+}
+
 pub fn lock_overlay(app: &AppHandle, locked: bool) -> Result<(), String> {
+    if crate::hud_bridge::mode(app) == crate::hud_bridge::Mode::Mdl3 {
+        return app.state::<crate::AppState>().hud_bridge.event(
+            if locked {
+                "overlay-locked"
+            } else {
+                "overlay-unlocked"
+            },
+            &serde_json::Value::Null,
+        );
+    }
     let Some(window) = app.get_webview_window("overlay") else {
         return Ok(());
     };
@@ -165,6 +267,12 @@ pub fn lock_overlay(app: &AppHandle, locked: bool) -> Result<(), String> {
 }
 
 pub fn resize_overlay(app: &AppHandle, width: f64, height: f64) -> Result<(), String> {
+    if crate::hud_bridge::mode(app) == crate::hud_bridge::Mode::Mdl3 {
+        return app
+            .state::<crate::AppState>()
+            .hud_bridge
+            .resize(width, height);
+    }
     let width = if width.is_finite() {
         width.clamp(100.0, 1000.0)
     } else {
@@ -231,6 +339,12 @@ pub fn emit_overlay(
     event: &str,
     payload: serde_json::Value,
 ) -> Result<(), String> {
+    if crate::hud_bridge::mode(app) == crate::hud_bridge::Mode::Mdl3 {
+        return app
+            .state::<crate::AppState>()
+            .hud_bridge
+            .event(event, &payload);
+    }
     if app.get_webview_window("overlay").is_some() {
         app.emit_to("overlay", event, payload)
             .map_err(|error| error.to_string())?;

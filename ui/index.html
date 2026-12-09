@@ -4,380 +4,45 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HD2 Trigger</title>
+    <link rel="stylesheet" href="./workstation.css">
     <style>
-        :root {
-            --hd-yellow: #FFE80A;
-            --hd-yellow-hover: #e5d109;
-            --hd-yellow-alpha: rgba(255, 232, 10, 0.15);
-            --hd-black: #000000;
-            --hd-dark: #0a0a0c;
-            --glass-panel: rgba(28, 28, 30, 0.65);
-            --glass-panel-hover: rgba(44, 44, 46, 0.8);
-            --glass-border: rgba(255, 255, 255, 0.08);
-            --hd-text-primary: #ffffff;
-            --hd-text-secondary: #86868b;
-            --hd-red: #ff453a;
-            
-            --radius-sm: 8px;
-            --radius-md: 14px;
-            --radius-lg: 20px;
-            --radius-xl: 28px;
-            --window-radius: 12px;
-            --window-edge: rgba(255, 255, 255, 0.13);
-            
-            --transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-        }
-
-        * {
-            box-sizing: border-box; margin: 0; padding: 0; user-select: none;
-            font-family: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            -webkit-font-smoothing: antialiased;
-        }
-
-        html {
-            width: 100%;
-            height: 100%;
-            background: transparent;
-        }
-
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
-        ::-webkit-scrollbar-thumb:hover { background: var(--hd-yellow); }
-
-        body {
-            background-color: var(--hd-dark); 
-            background-image: radial-gradient(circle at 50% 0%, rgba(255,232,10,0.03) 0%, transparent 70%),
-                              linear-gradient(to bottom, transparent, #000000);
-            color: var(--hd-text-primary);
-            width: 100vw; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
-            border: 1px solid var(--window-edge); border-radius: var(--window-radius);
-            background-clip: padding-box; isolation: isolate;
-            box-shadow: inset 0 1px 0 rgba(255,255,255,0.06),
-                        inset 0 0 0 1px rgba(255,232,10,0.025);
-        }
-
-        /* Keep the unlocalized HTML shell out of the first painted frame. */
-        html[data-ui-ready="false"] body > * {
-            visibility: hidden;
-        }
-
-        #titlebar {
-            height: 40px; background: rgba(0,0,0,0.4); 
-            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-            display: flex; justify-content: space-between; align-items: center; 
-            padding-left: 20px; -webkit-app-region: drag; 
-            border-bottom: 1px solid var(--glass-border); z-index: 100; flex-shrink: 0;
-        }
-        .title-text { 
-            color: var(--hd-text-primary); font-size: 13px; font-weight: 600; letter-spacing: 1px;
-            text-shadow: 0 0 10px rgba(255,255,255,0.2);
-        }
-        .titlebar-controls { display: flex; height: 100%; -webkit-app-region: no-drag; align-items: center; padding-right: 5px; gap: 4px; }
-        
-        .lang-btn {
-            background: var(--glass-panel); border: 1px solid var(--glass-border); color: var(--hd-text-primary);
-            cursor: pointer; padding: 4px 12px; font-size: 11px; font-weight: bold; border-radius: 12px;
-            transition: var(--transition); margin-right: 10px;
-        }
-        .lang-btn:hover { background: var(--hd-yellow-alpha); border-color: var(--hd-yellow); color: var(--hd-yellow); }
-        
-        .window-btn {
-            width: 32px; height: 32px; background: transparent; border: none; border-radius: 8px;
-            color: var(--hd-text-secondary); cursor: pointer; transition: var(--transition); font-size: 12px;
-            display: flex; justify-content: center; align-items: center;
-        }
-        .window-btn:hover { background-color: rgba(255,255,255,0.1); color: var(--hd-text-primary); }
-        .window-btn.close:hover { background-color: var(--hd-red); color: white; }
-
-        #app-content { flex-grow: 1; display: flex; flex-direction: column; padding: 24px; gap: 24px; overflow-y: auto; }
-
-        .top-controls { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-        .btn-square {
-            background-color: var(--glass-panel); color: var(--hd-text-primary); 
-            border: 1px solid var(--glass-border); border-radius: var(--radius-md);
-            padding: 12px 20px; font-size: 13px; font-weight: 700; cursor: pointer; letter-spacing: 0.5px;
-            transition: var(--transition); display: flex; align-items: center; justify-content: center; gap: 8px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.2); backdrop-filter: blur(10px);
-        }
-        .top-controls .btn-square { flex-grow: 1; }
-        .btn-square:hover { background-color: var(--glass-panel-hover); border-color: rgba(255,255,255,0.3); transform: translateY(-1px); }
-        .btn-square:active { transform: translateY(1px); }
-        
-        .btn-square.primary { 
-            background-color: var(--hd-yellow); color: var(--hd-black); border-color: var(--hd-yellow); 
-            box-shadow: 0 0 15px rgba(255, 232, 10, 0.2); 
-        }
-        .btn-square.primary:hover { background-color: var(--hd-yellow-hover); box-shadow: 0 0 20px rgba(255, 232, 10, 0.4); }
-
-        .list-container { display: flex; flex-direction: column; gap: 12px; flex-grow: 1; }
-        
-        .list-row {
-            display: flex; align-items: stretch; background-color: var(--glass-panel);
-            border: 1px solid var(--glass-border); border-radius: var(--radius-lg);
-            height: 76px; transition: var(--transition); position: relative; overflow: hidden;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.2); cursor: default;
-        }
-        .list-row:hover { border-color: rgba(255,255,255,0.2); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.4); }
-        .list-row.dragging { opacity: 0.5; transform: scale(0.98); }
-        .list-row.drag-over { border-color: var(--hd-yellow); box-shadow: 0 0 15px var(--hd-yellow-alpha); }
-        body.is-dragging .list-row * { pointer-events: none; }
-        
-        .list-row.empty {
-            justify-content: space-between; align-items: stretch; border: 1px dashed var(--glass-border);
-            background: transparent; box-shadow: none; cursor: default;
-        }
-        .list-row.empty:hover { background-color: transparent; border-color: var(--glass-border); transform: none; box-shadow: none; }
-
-        /* 拖拽手柄 */
-        .drag-handle {
-            width: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
-            border-right: 1px solid var(--glass-border); background: rgba(0,0,0,0.2); transition: var(--transition);
-            cursor: grab; touch-action: none; -webkit-user-drag: element;
-        }
-        .drag-handle:active { cursor: grabbing; }
-        .drag-handle::after {
-            content: '⋮⋮'; color: var(--hd-text-secondary); font-size: 14px; letter-spacing: -1px; margin-left: -1px;
-        }
-        .list-row:hover .drag-handle { background: var(--hd-yellow-alpha); }
-        .list-row:hover .drag-handle::after { color: var(--hd-yellow); }
-        
-        .empty-click-area {
-            flex-grow: 1; display: flex; justify-content: center; align-items: center;
-            color: var(--hd-text-secondary); font-size: 14px; font-weight: 600; cursor: pointer; transition: var(--transition);
-            /* 去除左侧圆角以贴合手柄 */
-            border-radius: 0;
-        }
-        .empty-click-area:hover { background-color: var(--hd-yellow-alpha); color: var(--hd-yellow); }
-
-        .row-icon-box {
-            width: 76px; height: 100%; background: linear-gradient(135deg, rgba(255,255,255,0.05), transparent); 
-            border-right: 1px solid var(--glass-border); display: flex; justify-content: center; align-items: center; padding: 12px; position: relative;
-        }
-        .row-icon-box img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); }
-        
-        .btn-remove {
-            position: absolute; top: 6px; left: 6px; background: var(--glass-panel); color: var(--hd-text-secondary);
-            border: 1px solid var(--glass-border); border-radius: 50%; width: 22px; height: 22px; font-size: 10px;
-            display: flex; justify-content: center; align-items: center; cursor: pointer; opacity: 0; transition: var(--transition);
-        }
-        .list-row:hover .btn-remove { opacity: 1; }
-        .btn-remove:hover { background: var(--hd-red); color: white; border-color: var(--hd-red); transform: scale(1.1); }
-        .btn-lock {
-            position: absolute; top: 6px; right: 6px; background: var(--glass-panel); color: var(--hd-text-secondary);
-            border: 1px solid var(--glass-border); border-radius: 50%; width: 22px; height: 22px; padding: 0;
-            display: flex; justify-content: center; align-items: center; cursor: pointer; opacity: 0; transition: var(--transition);
-        }
-        .btn-lock svg { width: 12px; height: 12px; pointer-events: none; }
-        .list-row:hover .btn-lock, .btn-lock.locked { opacity: 1; }
-        .btn-lock.locked { background: var(--hd-yellow); color: var(--hd-black); border-color: var(--hd-yellow); }
-        .btn-lock:hover { background: var(--hd-yellow-alpha); color: var(--hd-yellow); border-color: var(--hd-yellow); transform: scale(1.1); }
-        .btn-lock.locked:hover { background: rgba(255, 69, 58, 0.18); color: var(--hd-red); border-color: var(--hd-red); }
-
-        .row-arrows { flex-grow: 1; display: flex; justify-content: flex-start; align-items: center; gap: 10px; padding: 0 24px; }
-        .arrow-img { width: 24px; height: 24px; filter: drop-shadow(0px 2px 2px rgba(0,0,0,0.8)); transition: transform 0.2s;}
-        .list-row:hover .arrow-img { transform: scale(1.05); }
-
-        .row-bind-box { width: 200px; border-left: 1px solid var(--glass-border); padding: 10px; display: flex; }
-        .bind-btn {
-            width: 100%; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); border-radius: var(--radius-sm);
-            color: var(--hd-text-secondary); font-size: 13px; font-weight: bold; cursor: pointer; transition: var(--transition); 
-            display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; z-index: 10;
-        }
-        .bind-btn:hover { background: rgba(255,255,255,0.05); color: var(--hd-text-primary); border-color: rgba(255,255,255,0.2); }
-        .bind-btn.bound { background: var(--hd-yellow-alpha); border-color: var(--hd-yellow); color: var(--hd-yellow); font-size: 16px; }
-        .bind-btn.listening { background: var(--hd-yellow); color: var(--hd-black); border-color: var(--hd-yellow); animation: pulse 1.5s infinite; }
-        .bind-subtext { font-size: 10px; color: var(--hd-text-secondary); font-weight: 500; letter-spacing: 0; }
-        .bind-btn.bound:hover .bind-subtext { color: var(--hd-red); }
-
-        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 232, 10, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(255, 232, 10, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 232, 10, 0); } }
-
-        .modal-overlay {
-            position: fixed; top: 40px; left: 0; width: 100%; height: calc(100% - 40px);
-            background: rgba(0,0,0,0.4); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
-            z-index: 50; display: flex; flex-direction: column;
-            opacity: 0; visibility: hidden; pointer-events: none;
-            transition: opacity 0.3s ease, visibility 0s linear 0.3s;
-        }
-        .modal-overlay.active { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
-        
-        .modal-header {
-            padding: 20px 24px; border-bottom: 1px solid var(--glass-border); display: flex;
-            justify-content: space-between; align-items: center; background: rgba(10,10,12,0.8);
-        }
-        .modal-title { font-size: 20px; font-weight: 800; color: var(--hd-text-primary); letter-spacing: 1px; display: flex; align-items: center; gap: 10px;}
-        .modal-title::before { content: ''; display: block; width: 4px; height: 18px; background: var(--hd-yellow); border-radius: 2px; }
-        .modal-header .btn-square { flex-grow: 0; padding: 8px 24px; font-size: 13px; border-radius: 20px; } 
-
-        #library-modal .modal-header { gap: 16px; flex-wrap: wrap; flex-shrink: 0; }
-        .lib-heading { flex: 1; min-width: 260px; }
-        .lib-favorite-hint { margin-top: 8px; color: var(--hd-text-secondary); font-size: 12px; line-height: 1.5; }
-        .lib-search-container { padding: 20px 24px 0 24px; }
-        #lib-search-input {
-            width: 100%; background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border); border-radius: var(--radius-md);
-            color: var(--hd-text-primary); padding: 12px 16px; font-size: 14px; outline: none; transition: var(--transition);
-        }
-        #lib-search-input:focus { border-color: var(--hd-yellow); box-shadow: 0 0 0 3px var(--hd-yellow-alpha); }
-        #lib-search-hint { font-size: 13px; font-weight: bold; color: var(--hd-yellow); margin-top: 10px; display: none; }
-
-        .lib-content { padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; }
-        .lib-cat-header { font-size: 15px; font-weight: bold; color: var(--hd-text-secondary); border-bottom: 1px solid var(--glass-border); padding-bottom: 8px; letter-spacing: 0.5px;}
-        .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-        .lib-card {
-            display: flex; align-items: center; border: 1px solid var(--glass-border); background: var(--glass-panel);
-            border-radius: var(--radius-md); padding: 8px 12px; cursor: pointer; transition: var(--transition); gap: 12px; height: 64px;
-        }
-        .lib-card:hover { border-color: rgba(255,255,255,0.3); background: var(--glass-panel-hover); transform: scale(1.02); }
-        .lib-card.selected { border-color: var(--hd-yellow); background: var(--hd-yellow-alpha); box-shadow: 0 0 15px rgba(255,232,10,0.1); }
-        .lib-icon { width: 44px; height: 44px; background: rgba(0,0,0,0.5); border-radius: var(--radius-sm); border: 1px solid var(--glass-border); object-fit: contain; padding: 2px;}
-        .lib-name { flex-grow: 1; font-size: 13px; font-weight: 600; line-height: 1.2; }
-        .lib-check { color: var(--hd-yellow); font-size: 16px; font-weight: bold; display: none; margin-right: 5px; }
-        .lib-card.selected .lib-check { display: block; animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
-        .lib-favorite-star { color: var(--hd-yellow); font-size: 18px; }
-        .lib-delete { flex-shrink: 0; width: 26px; height: 26px; padding: 0; border: 1px solid var(--glass-border); border-radius: var(--radius-sm); background: transparent; color: var(--hd-text-secondary); font-size: 18px; cursor: pointer; }
-        .lib-delete:hover, .lib-delete:focus-visible { color: #ff6b6b; border-color: #ff6b6b; }
-
-        #free-notice-modal { z-index: 92; }
-        #free-notice-first-modal { z-index: 93; justify-content: center; align-items: center; }
-        #free-notice-modal .modal-header { flex-shrink: 0; }
-        .free-notice-content { padding: 20px 24px 32px; overflow-y: auto; line-height: 1.8; }
-        .free-notice-statement { margin: 0 0 28px; font-size: 15px; }
-        .free-notice-statement a { color: var(--hd-yellow); overflow-wrap: anywhere; }
-        .free-notice-content h2 { font-size: 18px; margin: 0 0 16px; }
-        #free-notice-items figure { margin: 0 0 24px; }
-        #free-notice-items figcaption { margin-bottom: 12px; font-size: 15px; font-weight: 700; }
-        #free-notice-items img { width: 100%; height: auto; display: block; border-radius: 10px; }
-        #free-notice-error, #free-notice-first-error { color: #ff6b6b; font-size: 13px; }
-        #free-notice-first-error { padding: 0 24px; }
-        @keyframes popIn { 0% { transform: scale(0); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-
-        .settings-content { padding: 24px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; max-width: 800px; margin: 0 auto; width: 100%;}
-        .set-group { background: var(--glass-panel); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); padding: 20px 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); }
-        .set-title { color: var(--hd-yellow); font-size: 14px; font-weight: bold; margin-bottom: 20px; letter-spacing: 1px; display: flex; align-items: center; gap: 8px;}
-        .set-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.05); }
-        .set-row:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
-        .set-label { font-size: 14px; color: var(--hd-text-primary); font-weight: 500; display:flex; flex-direction: column; gap: 6px; }
-        .set-desc { font-size: 11px; color: var(--hd-text-secondary); line-height: 1.4; font-weight: 400; max-width: 85%; }
-        
-        .set-btn {
-            background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border); border-radius: var(--radius-sm);
-            color: var(--hd-yellow); padding: 8px 16px; font-size: 13px; font-weight: bold; cursor: pointer; min-width: 120px; text-align: center; transition: var(--transition);
-        }
-        .set-btn:hover { border-color: var(--hd-yellow); background: var(--hd-yellow-alpha); box-shadow: 0 0 10px rgba(255,232,10,0.1); }
-        .set-btn.listening { background: var(--hd-yellow); color: var(--hd-black); border-color: var(--hd-yellow); animation: pulse 1.5s infinite; }
-
-        .toggle-box { display: flex; background: rgba(0,0,0,0.5); border-radius: var(--radius-sm); padding: 4px; border: 1px solid var(--glass-border); }
-        .toggle-option { padding: 6px 20px; cursor: pointer; color: var(--hd-text-secondary); font-size: 12px; font-weight: 600; border-radius: 6px; transition: var(--transition); text-align: center;}
-        .toggle-option.active { background: var(--glass-panel-hover); color: var(--hd-text-primary); box-shadow: 0 2px 8px rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); }
-
-        .set-input {
-            background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border); border-radius: var(--radius-sm);
-            color: var(--hd-text-primary); padding: 10px 16px; font-size: 14px; outline: none; transition: var(--transition);
-            width: 120px; text-align: center; font-weight: 500;
-        }
-        .set-input:focus { border-color: var(--hd-yellow); box-shadow: 0 0 0 3px var(--hd-yellow-alpha); background: rgba(0,0,0,0.6); }
-        .set-input-wide { width: 100%; text-align: left; max-width: 300px;}
-        select.set-input { cursor: pointer; appearance: none; background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right 12px center; background-size: 16px; padding-right: 40px;}
-
-        input[type="range"] { -webkit-appearance: none; width: 140px; background: transparent; }
-        input[type="range"]::-webkit-slider-runnable-track { height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; }
-        input[type="range"]::-webkit-slider-thumb {
-            -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%;
-            background: var(--hd-yellow); margin-top: -5px; box-shadow: 0 0 10px rgba(0,0,0,0.5); cursor: pointer; transition: transform 0.1s;
-        }
-        input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
-
-        .presets-content { padding: 24px; display: flex; flex-direction: column; gap: 24px; overflow-y: auto; max-width: 900px; margin: 0 auto; width: 100%;}
-        .preset-save-bar { display: flex; gap: 12px; background: var(--glass-panel); padding: 16px; border-radius: var(--radius-lg); border: 1px solid var(--glass-border); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-        #preset-name-input {
-            flex-grow: 1; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); border-radius: var(--radius-sm);
-            color: var(--hd-text-primary); padding: 0 16px; font-size: 14px; outline: none; transition: var(--transition);
-        }
-        #preset-name-input:focus { border-color: var(--hd-yellow); box-shadow: 0 0 0 3px var(--hd-yellow-alpha); }
-        
-        .preset-list { display: flex; flex-direction: column; gap: 16px; }
-        .preset-card {
-            border: 1px solid var(--glass-border); background: var(--glass-panel); border-radius: var(--radius-lg); padding: 20px;
-            display: flex; flex-direction: column; gap: 16px; transition: var(--transition); box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-        }
-        .preset-card:hover { border-color: rgba(255,255,255,0.2); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.2); }
-        .preset-card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 12px;}
-        .preset-name { font-size: 18px; color: var(--hd-text-primary); font-weight: bold; display: flex; align-items: center; gap: 10px;}
-        .preset-name::before { content:''; display:inline-block; width:8px; height:8px; background: var(--hd-yellow); border-radius: 50%; }
-        
-        .preset-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;}
-        .preset-actions .btn-square { padding: 6px 16px; font-size: 12px; border-radius: 20px; }
-        .preset-icons-preview { display: flex; gap: 8px; flex-wrap: wrap; background: rgba(0,0,0,0.2); padding: 12px; border-radius: var(--radius-sm); border: 1px solid rgba(255,255,255,0.03); }
-        .preset-icon-mini { width: 40px; height: 40px; background: rgba(0,0,0,0.6); border: 1px solid var(--glass-border); border-radius: 6px; object-fit: contain; padding: 4px; transition: transform 0.2s;}
-        .preset-icon-mini:hover { transform: scale(1.1); }
-
-        #global-status {
-            position: fixed; bottom: 30px; left: 50%; transform: translate(-50%, 30px);
-            background: rgba(255, 232, 10, 0.9); backdrop-filter: blur(10px); color: var(--hd-black);
-            padding: 12px 24px; font-size: 14px; font-weight: bold; border-radius: 30px; z-index: 999;
-            opacity: 0; visibility: hidden; transition: opacity 0.3s ease, transform 0.3s ease, visibility 0s linear 0.3s; pointer-events: none;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2);
-            text-align: center; white-space: nowrap;
-        }
-        #global-status.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
-        #global-status.error { background: rgba(255, 69, 58, 0.9); color: white; }
-
-        .confirm-box {
-            width: 380px; background: var(--glass-panel-hover); border: 1px solid var(--glass-border);
-            border-radius: var(--radius-xl); display: flex; flex-direction: column; overflow: hidden;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05) inset;
-            backdrop-filter: blur(20px); margin: auto;
-        }
-        .confirm-header { padding: 16px 24px; background: rgba(255,69,58,0.1); color: var(--hd-red); font-size: 16px; font-weight: bold; text-align: center; border-bottom: 1px solid rgba(255,69,58,0.2); }
-        .confirm-body { padding: 30px 24px; text-align: center; font-size: 15px; color: var(--hd-text-primary); font-weight: 500; line-height: 1.5;}
-        .confirm-footer { display: flex; gap: 12px; padding: 16px 24px; background: rgba(0,0,0,0.2); border-top: 1px solid var(--glass-border); }
-        .confirm-footer .btn-square { flex: 1; border-radius: var(--radius-md); padding: 10px; }
-        .update-header { background: rgba(255, 232, 10, 0.1); color: var(--hd-yellow); border-bottom-color: rgba(255, 232, 10, 0.25); }
-        
-        .btn-danger { background-color: var(--hd-red); color: white; border-color: var(--hd-red); box-shadow: 0 4px 10px rgba(255,69,58,0.3); }
-        .btn-danger:hover { background-color: #ff5b52; border-color: #ff5b52; transform: translateY(-1px); }
-
-        .file-upload-box { display: flex; gap: 12px; align-items: center; max-width: 300px; justify-content: flex-end;}
-        .file-upload-btn {
-            background: rgba(0,0,0,0.4); color: var(--hd-text-primary); border: 1px dashed var(--glass-border); border-radius: var(--radius-sm);
-            padding: 10px 20px; cursor: pointer; transition: var(--transition); font-size: 13px; flex-shrink: 0; font-weight: 600;
-        }
-        .file-upload-btn:hover { background: var(--hd-yellow-alpha); color: var(--hd-yellow); border-color: var(--hd-yellow); }
-        #add-strat-preview { width: 44px; height: 44px; object-fit: contain; border: 1px solid var(--glass-border); border-radius: var(--radius-sm); background: rgba(0,0,0,0.5); display: none; padding: 4px; }
-        .hint-text { font-size: 12px; color: var(--hd-text-secondary); text-align: center; margin-top: 12px; line-height: 1.6; }
-
-        .sponsor-box { width: 470px; max-width: calc(100% - 32px); max-height: calc(100vh - 64px); display: flex; flex-direction: column; }
-        .sponsor-box .confirm-header, .sponsor-box .confirm-footer { flex-shrink: 0; }
-        .sponsor-content { padding: 20px 24px; overflow-y: auto; min-height: 0; text-align: center; }
-        #sponsor-code { display: block; width: min(100%, 330px); height: auto; margin: 0 auto; object-fit: contain; }
-        .sponsor-content p { font-size: 14px; line-height: 1.7; margin: 18px 0 10px; }
-        .repository-link { color: var(--hd-yellow); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; text-underline-offset: 3px; }
-        .repository-link:focus-visible, #star-reminder-modal button:focus-visible, #sponsor-modal button:focus-visible { outline: 2px solid var(--hd-yellow); outline-offset: 3px; }
-
+        html[data-ui-ready="false"] body > * { visibility: hidden; }
     </style>
 </head>
 <body>
     <div id="titlebar" data-tauri-drag-region="deep">
-        <div class="title-text" id="txt-app-title">HD2 MACRO TERMINAL</div>
+        <div class="window-brand"><img src="./icon.png" alt="" width="20" height="20"><span class="title-text" id="txt-app-title">HD2 Trigger</span></div>
         <div class="titlebar-controls" data-tauri-drag-region="false">
-            <button class="lang-btn" id="btn-title-sponsor" onclick="openSponsorModal()">赞助</button>
-            <button class="lang-btn" id="btn-title-notice" onclick="freeSoftwareNotice.open()">必读声明</button>
-            <button class="lang-btn" id="btn-lang" onclick="toggleLanguage()">EN / 中文</button>
-            <button class="window-btn" onclick="handleWindowAction('tray')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
-            <button class="window-btn" onclick="handleWindowAction('minimize')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
-            <button class="window-btn close" onclick="handleWindowAction('close')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            <button type="button" class="window-btn" id="window-update" hidden aria-label="更新">
+                <svg class="update-ring" aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><circle id="update-circle" cx="10" cy="10" r="7.5" pathLength="100"/></svg>
+                <svg class="update-install" aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>
+                <svg class="update-retry" aria-hidden="true" viewBox="0 0 20 20"><path d="M16.3 8A6.6 6.6 0 1 0 16 14M16.3 3v5h-5"/></svg>
+            </button>
+            <button class="window-btn" id="window-tray" data-icon="chevron-down" aria-label="收起到托盘" title="收起到托盘" onclick="handleWindowAction('tray')"></button>
+            <button class="window-btn" id="window-minimize" data-icon="minus" aria-label="最小化" title="最小化" onclick="handleWindowAction('minimize')"></button>
+            <button class="window-btn close" id="window-close" data-icon="x" aria-label="关闭" title="关闭" onclick="handleWindowAction('close')"></button>
         </div>
     </div>
 
-    <div id="app-content">
-        <div class="top-controls">
-            <button class="btn-square" id="btn-top-settings" onclick="openSettings()">GAME SETTINGS</button>
-            <button class="btn-square" id="btn-top-presets" onclick="openPresets()">PRESETS</button>
-            <button class="btn-square" id="btn-top-overlay" onclick="handleToggleOverlay()">OVERLAY</button>
-            <button class="btn-square primary" id="btn-top-lib" onclick="openLibrary()">OPEN LIBRARY</button>
-        </div>
-        <div class="list-container" id="slots-container"></div>
-    </div>
+    <nav id="workspace-nav" class="workspace-nav" aria-label="导航">
+        <button type="button" class="nav-item" id="nav-loadout" aria-current="page" onclick="navigateWorkspace('loadout')"><span id="label-loadout">战备配装</span></button>
+        <button type="button" class="nav-item" id="btn-top-lib" onclick="navigateWorkspace('library')"><span id="label-library">战备库</span></button>
+        <button type="button" class="nav-item" id="btn-top-settings" data-icon="settings" onclick="navigateWorkspace('settings')"><span id="label-settings">设置</span></button>
+        <span id="shortcut-pause-status" role="status" hidden></span>
+        <div class="nav-mode"><span id="nav-mode-label">运行模式</span><strong id="nav-mode-value">—</strong></div>
+    </nav>
+    <main id="app-content">
+        <header class="loadout-header">
+            <div><h1 id="loadout-title">战备配装</h1><span class="slot-count" id="slot-count"></span></div>
+            <button class="btn-square" id="btn-top-overlay" data-icon="monitor" aria-pressed="false" onclick="handleToggleOverlay()"><span id="label-overlay">悬浮窗</span></button>
+        </header>
+        <section id="mdl3-mini" aria-labelledby="mdl3-mini-title" hidden>
+            <header class="mini-heading"><h1 id="mdl3-mini-title">MDL3</h1><div id="mini-settings"></div></header>
+            <div id="mdl3-status" role="status"></div>
+            <div id="mini-actions"></div>
+        </section>
+        <div class="list-container" id="slots-container"><div id="slot-rows"></div></div>
+    </main>
 
     <!-- Modals -->
     <div id="library-modal" class="modal-overlay">
@@ -386,8 +51,8 @@
                 <div class="modal-title" id="txt-lib-title">STRATAGEM LIBRARY</div>
                 <div class="lib-favorite-hint" id="txt-lib-favorite-hint"></div>
             </div>
-            <div style="display: flex; gap: 12px;">
-                <button class="btn-square primary" id="btn-lib-add" onclick="openAddStratModal()">+ ADD CUSTOM</button>
+            <div class="header-actions">
+                <button class="btn-square primary" id="btn-lib-add" data-icon="plus" onclick="openAddStratModal()"><span id="label-add-custom">自定义战备</span></button>
                 <button class="btn-square" id="btn-lib-done" onclick="closeModals()">DONE</button>
             </div>
         </div>
@@ -404,19 +69,50 @@
             <button class="btn-square" id="btn-set-done" onclick="saveSettings()">SAVE & CLOSE</button>
         </div>
         <div class="settings-content">
+            <div class="set-group preferences">
+                <button type="button" id="btn-settings-sponsor" class="preference-link" data-icon="heart" aria-haspopup="dialog" aria-controls="sponsor-modal" onclick="openSponsorModal()"><span id="label-sponsor">赞助</span></button>
+                <button type="button" id="btn-settings-github" class="preference-link" onclick="openGitHubRepository()"><span class="github-mark" aria-hidden="true"></span>GitHub</button>
+                <div class="set-row">
+                    <span id="label-language">界面语言</span>
+                    <div class="toggle-box" role="group" aria-labelledby="label-language">
+                        <button type="button" class="toggle-option" lang="zh-CN" id="language-zh" onclick="setLanguage('zh')">简体中文</button>
+                        <button type="button" class="toggle-option" lang="en" id="language-en" onclick="setLanguage('en')">English</button>
+                    </div>
+                </div>
+                <div class="set-row">
+                    <div class="set-label">
+                        <span id="label-startup-mode">默认启动方式</span>
+                        <span class="set-desc" id="startup-mode-hint">下次启动时生效。</span>
+                    </div>
+                    <div class="toggle-box" role="group" aria-labelledby="label-startup-mode" aria-describedby="startup-mode-hint">
+                        <button type="button" class="toggle-option" id="startup-mdl3" onclick="setStartupMode('mdl3')">MDL3</button>
+                        <button type="button" class="toggle-option" id="startup-ocr" onclick="setStartupMode('ocr')">OCR</button>
+                        <button type="button" class="toggle-option" id="startup-ask" onclick="setStartupMode('ask')">每次询问</button>
+                    </div>
+                </div>
+                <div class="set-row">
+                    <span id="label-mdl3-package">MDL3 配套模组</span>
+                    <button type="button" class="set-btn" id="btn-mdl3-folder" onclick="openMdl3Folder()">打开文件夹</button>
+                </div>
+                <div class="set-row">
+                    <div class="set-label">
+                        <span id="txt-set-pauseHotkey">暂停／继续快捷键</span>
+                        <span class="set-desc" id="pause-hotkey-hint">可选。使用非字母、非数字键，右键清除。</span>
+                    </div>
+                    <button type="button" class="set-btn" id="btn-set-pauseHotkey" aria-labelledby="txt-set-pauseHotkey btn-set-pauseHotkey" aria-describedby="pause-hotkey-hint" onclick="startSettingBind('pauseHotkey', event)" oncontextmenu="clearSettingBind('pauseHotkey', event)">未绑定</button>
+                </div>
+            </div>
             <div class="set-group">
                 <div class="set-title" id="txt-set-overlayTitle">OVERLAY APPEARANCE / 悬浮窗外观</div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-overlayLabel">If overlay is locked, click here to make it draggable.</span>
-                        <span class="set-desc" id="txt-desc-unlock">若悬浮窗处于锁定状态无法拖拽，请点击此处解锁。</span>
                     </div>
                     <button class="set-btn" id="btn-set-unlock" style="color:var(--hd-text-primary); border-color: rgba(255,255,255,0.2);" onclick="unlockOverlaySafely()">UNLOCK / 解锁</button>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-set-opacity">OPACITY / 透明度</span>
-                        <span class="set-desc" id="txt-desc-opacity">调整游戏内悬浮窗的背景透明度。</span>
+                        <label id="txt-set-opacity" for="input-set-opacity">OPACITY / 透明度</label>
                     </div>
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <input type="range" id="input-set-opacity" min="10" max="100" value="100" oninput="document.getElementById('opacity-val').innerText = this.value + '%'">
@@ -425,8 +121,7 @@
                 </div>
                 <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-set-size">SIZE (W x H) / 宽高尺寸</span>
-                        <span class="set-desc" id="txt-desc-size">自定义悬浮窗在屏幕上的宽和高像素大小。</span>
+                        <label id="txt-set-size" for="input-set-w">SIZE (W x H) / 宽高尺寸</label>
                     </div>
                     <div style="display: flex; gap: 8px; align-items: center;">
                         <input type="number" id="input-set-w" class="set-input" placeholder="300" style="width: 80px;" min="100" max="1000">
@@ -437,55 +132,54 @@
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-style">HOTKEY STYLE / 按键样式</span>
-                        <span class="set-desc" id="txt-desc-style">悬浮窗内显示的按键是纯文本还是键帽图标风格。</span>
                     </div>
                     <div class="toggle-box">
-                        <div class="toggle-option active" id="style-text" onclick="setOverlayStyle('text')">TEXT (文本)</div>
-                        <div class="toggle-option" id="style-svg" onclick="setOverlayStyle('svg')">ICON (键帽)</div>
+                        <button type="button" class="toggle-option active" id="style-text" onclick="setOverlayStyle('text')">TEXT (文本)</button>
+                        <button type="button" class="toggle-option" id="style-svg" onclick="setOverlayStyle('svg')">ICON (键帽)</button>
                     </div>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-autoOpenOverlay">启动时自动开启悬浮窗</span>
-                        <span class="set-desc" id="txt-desc-autoOpenOverlay">程序启动并加载完成后自动显示悬浮窗，默认关闭。</span>
                     </div>
                     <div class="toggle-box">
-                        <div class="toggle-option" id="auto-open-overlay-on" onclick="setAutoOpenOverlay(true)">开启</div>
-                        <div class="toggle-option active" id="auto-open-overlay-off" onclick="setAutoOpenOverlay(false)">关闭</div>
+                        <button type="button" class="toggle-option" id="auto-open-overlay-on" onclick="setAutoOpenOverlay(true)">开启</button>
+                        <button type="button" class="toggle-option active" id="auto-open-overlay-off" onclick="setAutoOpenOverlay(false)">关闭</button>
                     </div>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-autoLockOverlay">悬浮窗呼出时自动锁定</span>
-                        <span class="set-desc" id="txt-desc-autoLockOverlay">每次显示悬浮窗后自动设为不可拖动和鼠标穿透，默认关闭。</span>
+                        <span class="set-desc" id="txt-desc-autoLockOverlay">锁定后鼠标穿透。</span>
                     </div>
                     <div class="toggle-box">
-                        <div class="toggle-option" id="auto-lock-overlay-on" onclick="setAutoLockOverlay(true)">开启</div>
-                        <div class="toggle-option active" id="auto-lock-overlay-off" onclick="setAutoLockOverlay(false)">关闭</div>
+                        <button type="button" class="toggle-option" id="auto-lock-overlay-on" onclick="setAutoLockOverlay(true)">开启</button>
+                        <button type="button" class="toggle-option active" id="auto-lock-overlay-off" onclick="setAutoLockOverlay(false)">关闭</button>
                     </div>
                 </div>
             </div>
 
+            <div class="set-group" id="mdl3-bindings" hidden>
+                <div class="set-title" id="mdl3-bindings-title"></div>
+                <div id="mdl3-binding-rows"></div>
+            </div>
             <div class="set-group">
                 <div class="set-title" id="txt-set-overlayCtrlTitle">OVERLAY CONTROLS / 悬浮窗控制</div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-ctrlUp">SCROLL UP / 向上选择</span>
-                        <span class="set-desc" id="txt-desc-ovUp">在悬浮窗的战备列表中向上滚动。(留空为默认配置)</span>
                     </div>
                     <button class="set-btn" id="btn-set-ovUp" onclick="startSettingBind('ovUp', event)" oncontextmenu="clearSettingBind('ovUp', event)">WheelUp</button>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-ctrlDown">SCROLL DOWN / 向下选择</span>
-                        <span class="set-desc" id="txt-desc-ovDown">在悬浮窗的战备列表中向下滚动。(留空为默认配置)</span>
                     </div>
                     <button class="set-btn" id="btn-set-ovDown" onclick="startSettingBind('ovDown', event)" oncontextmenu="clearSettingBind('ovDown', event)">WheelDown</button>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-ctrlExec">EXECUTE / 执行选定战备</span>
-                        <span class="set-desc" id="txt-desc-ovExec">一键执行悬浮窗当前选中的战备指令。(留空为默认配置)</span>
                     </div>
                     <button class="set-btn" id="btn-set-ovExec" onclick="startSettingBind('ovExec', event)" oncontextmenu="clearSettingBind('ovExec', event)">MouseMiddle</button>
                 </div>
@@ -499,7 +193,6 @@
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-ocrRegion">OCR REGION</span>
-                        <span class="set-desc" id="txt-desc-ocrRegion">Drag a rectangle over the in-game stratagem list. The region is saved until replaced.</span>
                     </div>
                     <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px;">
                         <button class="set-btn" id="btn-set-ocrRegion" onclick="startOcrRegionSelect()">SELECT REGION</button>
@@ -508,8 +201,7 @@
                 </div>
                 <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-set-ocrDisplay">OCR SCREEN</span>
-                        <span class="set-desc" id="txt-desc-ocrDisplay">Select the monitor where the game is running.</span>
+                        <label id="txt-set-ocrDisplay" for="select-set-ocrDisplay">OCR SCREEN</label>
                     </div>
                     <select id="select-set-ocrDisplay" class="set-input set-input-wide" onchange="setOcrDisplay(this.value)">
                         <option value="">PRIMARY SCREEN</option>
@@ -518,18 +210,16 @@
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-ocrHotkey">OCR HOTKEY</span>
-                        <span class="set-desc" id="txt-desc-ocrHotkey">Press this key to recognize the selected screen region and equip matched stratagems.</span>
                     </div>
                     <button class="set-btn" id="btn-set-ocrHotkey" onclick="startSettingBind('ocrHotkey', event)" oncontextmenu="clearSettingBind('ocrHotkey', event)">F8</button>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-toastEnabled">TOAST NOTIFICATIONS</span>
-                        <span class="set-desc" id="txt-desc-toastEnabled">Show notification bubbles on the player screen.</span>
                     </div>
                     <div class="toggle-box">
-                        <div class="toggle-option active" id="toast-on" onclick="setToastEnabled(true)">ON</div>
-                        <div class="toggle-option" id="toast-off" onclick="setToastEnabled(false)">OFF</div>
+                        <button type="button" class="toggle-option active" id="toast-on" onclick="setToastEnabled(true)">ON</button>
+                        <button type="button" class="toggle-option" id="toast-off" onclick="setToastEnabled(false)">OFF</button>
                     </div>
                 </div>
             </div>
@@ -537,9 +227,16 @@
             <div class="set-group">
                 <div class="set-title" id="txt-set-loadout">STRATAGEM LOADOUT</div>
                 <div class="set-row">
+                    <div class="set-label"><span id="mdl3-label">运行模式 / Runtime mode</span>
+                        <span class="set-desc" id="mdl3-desc"></span></div>
+                    <span id="runtime-mode-current"></span>
+                </div>
+                <div class="set-row" id="mdl3-position" hidden>
+                    <span class="set-desc" id="mdl3-position-label"></span>
+                </div>
+                <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-set-slotCount">LOADOUT SLOTS</span>
-                        <span class="set-desc" id="txt-desc-slotCount">Set how many stratagem slots are shown. Max 14.</span>
+                        <label id="txt-set-slotCount" for="input-set-slotCount">LOADOUT SLOTS</label>
                     </div>
                     <input type="number" id="input-set-slotCount" class="set-input" placeholder="10" min="1" max="14">
                 </div>
@@ -550,48 +247,43 @@
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-menuKey">MENU KEY (DEFAULT CTRL)</span>
-                        <span class="set-desc" id="txt-desc-menuKey">你在游戏内用于呼出战备菜单的按键。</span>
                     </div>
                     <button class="set-btn" id="btn-set-menuKey" onclick="startSettingBind('menuKey', event)">ControlLeft</button>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-menuMode">TRIGGER MODE (HOLD / TOGGLE)</span>
-                        <span class="set-desc" id="txt-desc-menuMode">游戏内的设定：长按呼出，还是按一次切换状态。</span>
                     </div>
                     <div class="toggle-box">
-                        <div class="toggle-option active" id="mode-hold" onclick="setMenuMode('hold')">HOLD</div>
-                        <div class="toggle-option" id="mode-toggle" onclick="setMenuMode('toggle')">TOGGLE</div>
+                        <button type="button" class="toggle-option active" id="mode-hold" onclick="setMenuMode('hold')">HOLD</button>
+                        <button type="button" class="toggle-option" id="mode-toggle" onclick="setMenuMode('toggle')">TOGGLE</button>
                     </div>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-directionOnly">DIRECTION INPUT ONLY</span>
-                        <span class="set-desc" id="txt-desc-directionOnly">Only type the directional sequence without pressing or releasing the stratagem menu key.</span>
+                        <span class="set-desc" id="txt-desc-directionOnly">Skip the menu key.</span>
                     </div>
                     <div class="toggle-box">
-                        <div class="toggle-option" id="direction-only-on" onclick="setDirectionOnly(true)">ON</div>
-                        <div class="toggle-option active" id="direction-only-off" onclick="setDirectionOnly(false)">OFF</div>
+                        <button type="button" class="toggle-option" id="direction-only-on" onclick="setDirectionOnly(true)">ON</button>
+                        <button type="button" class="toggle-option active" id="direction-only-off" onclick="setDirectionOnly(false)">OFF</button>
                     </div>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-set-menuDelay">MENU OPEN DELAY / 菜单展开等待 (ms)</span>
-                        <span class="set-desc" id="txt-desc-menuDelay">按下呼出键后，等待多少毫秒再开始输入指令。</span>
+                        <label id="txt-set-menuDelay" for="input-set-menuDelay">MENU OPEN DELAY / 菜单展开等待 (ms)</label>
                     </div>
                     <input type="number" id="input-set-menuDelay" class="set-input" placeholder="100" min="1">
                 </div>
                 <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-set-pressDelay">PRESS DURATION / 按压时长 (ms)</span>
-                        <span class="set-desc" id="txt-desc-pressDelay">模拟每次按下方向键的持续时间。</span>
+                        <label id="txt-set-pressDelay" for="input-set-pressDelay">PRESS DURATION / 按压时长 (ms)</label>
                     </div>
                     <input type="number" id="input-set-pressDelay" class="set-input" placeholder="10" min="1">
                 </div>
                 <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-set-intervalDelay">INTERVAL DELAY / 指令间隔 (ms)</span>
-                        <span class="set-desc" id="txt-desc-intervalDelay">松开上一个按键与按下下一个按键之间的间隔时间。</span>
+                        <label id="txt-set-intervalDelay" for="input-set-intervalDelay">INTERVAL DELAY / 指令间隔 (ms)</label>
                     </div>
                     <input type="number" id="input-set-intervalDelay" class="set-input" placeholder="10" min="1">
                 </div>
@@ -602,28 +294,24 @@
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-up">UP</span>
-                        <span class="set-desc" id="txt-desc-upKey">游戏内设定的“上”指令键。</span>
                     </div>
                     <button class="set-btn" id="btn-set-upKey" onclick="startSettingBind('upKey', event)">W</button>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-down">DOWN</span>
-                        <span class="set-desc" id="txt-desc-downKey">游戏内设定的“下”指令键。</span>
                     </div>
                     <button class="set-btn" id="btn-set-downKey" onclick="startSettingBind('downKey', event)">S</button>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-left">LEFT</span>
-                        <span class="set-desc" id="txt-desc-leftKey">游戏内设定的“左”指令键。</span>
                     </div>
                     <button class="set-btn" id="btn-set-leftKey" onclick="startSettingBind('leftKey', event)">A</button>
                 </div>
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-right">RIGHT</span>
-                        <span class="set-desc" id="txt-desc-rightKey">游戏内设定的“右”指令键。</span>
                     </div>
                     <button class="set-btn" id="btn-set-rightKey" onclick="startSettingBind('rightKey', event)">D</button>
                 </div>
@@ -632,39 +320,13 @@
     </div>
 
 
-    <div id="presets-modal" class="modal-overlay">
-        <div class="modal-header">
-            <div class="modal-title" id="txt-pre-title">LOADOUT PRESETS</div>
-            <button class="btn-square" id="btn-pre-done" onclick="closeModals()">CLOSE</button>
-        </div>
-        <div class="presets-content">
-            <div class="preset-save-bar">
-                <input type="text" id="preset-name-input" placeholder="Enter preset name..." maxlength="20" autocomplete="off">
-                <button class="btn-square primary" id="btn-pre-save" onclick="saveCurrentPreset()" style="flex-grow: 0;">SAVE CURRENT</button>
-                <button class="btn-square" id="btn-pre-import" onclick="openImportModal()" style="flex-grow: 0;">IMPORT CODE</button>
-            </div>
-            <div class="preset-list" id="preset-list-container"></div>
-        </div>
-    </div>
-
     <div id="confirm-modal" class="modal-overlay">
         <div class="confirm-box">
             <div class="confirm-header" id="txt-confirm-title">WARNING</div>
-            <div class="confirm-body" id="txt-confirm-msg">确定要删除此预设吗？</div>
+            <div class="confirm-body" id="txt-confirm-msg">确定删除该自定义战备吗？</div>
             <div class="confirm-footer">
                 <button class="btn-square" id="btn-confirm-cancel" onclick="closeConfirmModal()">CANCEL</button>
                 <button class="btn-square btn-danger" id="btn-confirm-ok" onclick="executeDelete()">DELETE</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="update-modal" class="modal-overlay" style="z-index: 90;" role="dialog" aria-modal="true" aria-labelledby="txt-update-title">
-        <div class="confirm-box" style="width: 430px; max-width: calc(100% - 32px);">
-            <div class="confirm-header update-header" id="txt-update-title">检测到新版本</div>
-            <div class="confirm-body" id="txt-update-msg">发现了可用的新版本。</div>
-            <div class="confirm-footer">
-                <button class="btn-square primary" id="btn-update-download" onclick="goToUpdateDownload()">前往下载</button>
-                <button class="btn-square" id="btn-update-later" onclick="closeUpdateModal()">暂不</button>
             </div>
         </div>
     </div>
@@ -679,18 +341,10 @@
         </div>
     </div>
 
-    <div id="sponsor-modal" class="modal-overlay" style="z-index: 70;" role="dialog" aria-modal="true" aria-labelledby="txt-sponsor-title">
+    <div id="sponsor-modal" class="modal-overlay" style="z-index: 70;" role="dialog" aria-modal="true" aria-labelledby="label-sponsor">
         <div class="confirm-box sponsor-box">
-            <div class="confirm-header" id="txt-sponsor-title" style="background: rgba(255, 232, 10, 0.1); color: var(--hd-yellow); border-bottom: 1px solid rgba(255, 232, 10, 0.2);">赞助</div>
-            <div class="sponsor-content">
-                <img id="sponsor-code" src="./assets/sponsor-code.png" alt="微信赞赏码" width="1221" height="1221" loading="lazy">
-                <p id="txt-sponsor-msg">赞助全凭自愿，但如果可以的话烦请在Github点一个star吧</p>
-                <a class="repository-link" href="https://github.com/Ooxygen7/HELLDIVERS2_QuickStratagemTool" onclick="event.preventDefault(); openGitHubRepository()">github.com/Ooxygen7/HELLDIVERS2_QuickStratagemTool</a>
-            </div>
-            <div class="confirm-footer">
-                <button class="btn-square primary" id="btn-sponsor-go" onclick="openGitHubRepository()">前往Github</button>
-                <button class="btn-square" id="btn-sponsor-close" onclick="closeSponsorModal()">明白了</button>
-            </div>
+            <img id="sponsor-code" src="./assets/sponsor-code.png" alt="微信赞赏码" width="1221" height="1221" loading="lazy">
+            <button type="button" class="window-btn" id="btn-sponsor-close" data-icon="x" aria-label="关闭" title="关闭" onclick="closeSponsorModal()"></button>
         </div>
     </div>
 
@@ -701,32 +355,6 @@
             <div class="confirm-footer">
                 <button class="btn-square primary" id="btn-star-github" onclick="goToStarRepository()">前往Github</button>
                 <button class="btn-square" id="btn-star-dismiss" onclick="dismissStarReminders()">不再显示</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="import-modal" class="modal-overlay" style="z-index: 70;">
-        <div class="confirm-box" style="width: 440px; padding: 0;">
-            <div class="confirm-header" id="txt-import-title" style="background: rgba(255, 232, 10, 0.1); color: var(--hd-yellow); border-bottom: 1px solid rgba(255, 232, 10, 0.2);">IMPORT PRESET CODE</div>
-            <div class="confirm-body" style="padding: 24px;">
-                <textarea id="import-code-input" class="set-input set-input-wide" style="width: 100%; height: 100px; resize: none; border-radius: 8px;" placeholder="Paste preset code here..."></textarea>
-            </div>
-            <div class="confirm-footer">
-                <button class="btn-square" id="btn-import-cancel" onclick="closeImportModal()">CANCEL</button>
-                <button class="btn-square primary" id="btn-import-ok" onclick="executeImport()">IMPORT</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="rename-modal" class="modal-overlay" style="z-index: 70;">
-        <div class="confirm-box" style="width: 440px; padding: 0;">
-            <div class="confirm-header" id="txt-rename-title" style="background: rgba(255, 232, 10, 0.1); color: var(--hd-yellow); border-bottom: 1px solid rgba(255, 232, 10, 0.2);">RENAME PRESET</div>
-            <div class="confirm-body" style="padding: 24px;">
-                <input type="text" id="rename-input" class="set-input set-input-wide" style="width: 100%; border-radius: 8px;" placeholder="Enter new name..." maxlength="40" autocomplete="off">
-            </div>
-            <div class="confirm-footer">
-                <button class="btn-square" id="btn-rename-cancel" onclick="closeRenameModal()">CANCEL</button>
-                <button class="btn-square primary" id="btn-rename-ok" onclick="executeRename()">CONFIRM</button>
             </div>
         </div>
     </div>
@@ -742,8 +370,7 @@
             <div class="set-group">
                 <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-add-cat">CATEGORY / 分类</span>
-                        <span class="set-desc" id="txt-desc-addCat">选择该战备所属的分类库。</span>
+                        <label id="txt-add-cat" for="add-strat-cat">CATEGORY / 分类</label>
                     </div>
                     <select id="add-strat-cat" class="set-input set-input-wide">
                         <option value="support" id="opt-cat-support">支援武器</option>
@@ -771,28 +398,25 @@
                 </div>
                 <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-add-name-zh">NAME (ZH) / 中文名</span>
-                        <span class="set-desc" id="txt-desc-addZh">战备在中文界面下的显示名称。</span>
+                        <label id="txt-add-name-zh" for="add-strat-name-zh">NAME (ZH) / 中文名</label>
                     </div>
                     <input type="text" id="add-strat-name-zh" class="set-input set-input-wide" placeholder="输入中文名称">
                 </div>
                 <div class="set-row">
                     <div class="set-label">
-                        <span id="txt-add-name-en">NAME (EN) / 英文名</span>
-                        <span class="set-desc" id="txt-desc-addEn">战备在英文界面下的显示名称。</span>
+                        <label id="txt-add-name-en" for="add-strat-name-en">NAME (EN) / 英文名</label>
                     </div>
                     <input type="text" id="add-strat-name-en" class="set-input set-input-wide" placeholder="Enter English name">
                 </div>
                 <div class="set-row" style="border-bottom: none;">
                     <div class="set-label">
-                        <span id="txt-add-seq">SEQUENCE / 指令序列</span>
-                        <span class="set-desc" id="txt-desc-addSeq">请使用 W A S D 字母输入指令，忽略大小写。</span>
+                        <label id="txt-add-seq" for="add-strat-seq">SEQUENCE / 指令序列</label>
                     </div>
                     <input type="text" id="add-strat-seq" class="set-input set-input-wide" placeholder="例如: W A S D">
                 </div>
                 <div class="set-row" style="border-bottom: none;">
                     <div class="set-label">
-                        <span id="txt-add-ocr">OCR MATCH TERMS</span>
+                        <label id="txt-add-ocr" for="add-strat-ocr">OCR MATCH TERMS</label>
                         <span class="set-desc" id="txt-desc-addOcr">Use English commas to separate OCR terms.</span>
                     </div>
                     <input type="text" id="add-strat-ocr" class="set-input set-input-wide" placeholder="C4背包, C4 Pack, B/MD C4 背包">
@@ -800,34 +424,31 @@
             </div>
             
             <button class="btn-square primary" id="btn-add-save" style="margin-top: 10px; width: 100%; height: 50px; font-size: 15px;" onclick="saveCustomStratagem()">SAVE / 保存并添加</button>
-            <div class="hint-text" id="txt-add-hint">提示：点击自定义战备卡片上的 × 按钮可将其删除。</div>
+
         </div>
     </div>
 
-    <div id="free-notice-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="free-notice-title">
-        <div class="modal-header">
-            <div class="modal-title" id="free-notice-title"></div>
-            <button class="btn-square" id="free-notice-close" type="button"></button>
-        </div>
-        <div class="free-notice-content">
-            <p class="free-notice-statement" id="free-notice-statement"></p>
-            <h2 id="free-notice-sellers-title"></h2>
-            <div id="free-notice-items"></div>
-            <p id="free-notice-error" role="status"></p>
-        </div>
-    </div>
-    <div id="free-notice-first-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="free-notice-first-title">
-        <div class="confirm-box" style="width: 480px; max-width: calc(100% - 32px);">
-            <div class="confirm-header update-header" id="free-notice-first-title"></div>
-            <div class="confirm-body" id="free-notice-first-text"></div>
-            <div class="confirm-footer"><button class="btn-square primary" id="free-notice-ack" type="button"></button></div>
-            <p id="free-notice-first-error" role="status"></p>
-        </div>
-    </div>
+    <dialog id="first-launch-dialog" aria-labelledby="first-launch-title" aria-describedby="first-launch-text">
+        <h2 id="first-launch-title">免费开源声明</h2>
+        <p id="first-launch-text">本软件在Github免费开源，从未在任何平台售卖与收取费用，若你是通过购买获取的本软件，请凭此截图立刻申请退款并举报。</p>
+        <p id="first-launch-error" role="alert"></p>
+        <button id="first-launch-confirm" type="button" class="btn-square primary" disabled>确定（3 秒）</button>
+    </dialog>
+    <dialog id="runtime-mode-dialog" aria-labelledby="runtime-mode-title">
+        <img class="mode-brand" src="./icon.png" width="38" height="38" alt=""><h2 id="runtime-mode-title"></h2>
+        <div class="mode-options">
+        <button type="button" data-icon="radio" data-mode="mdl3"><strong id="runtime-mode-mdl3"></strong><span id="runtime-mode-mdl3Desc"></span></button>
+        <button type="button" data-icon="scan" data-mode="ocr"><strong id="runtime-mode-ocr"></strong><span id="runtime-mode-ocrDesc"></span></button>
+        </div><p id="runtime-mode-error" role="alert"></p>
+    </dialog>
     <script src="./bridge.js"></script>
-    <script src="./free-notice.js"></script>
+    <script src="./app-update.js"></script>
+    <script src="./runtime-mode.js"></script>
+    <script src="./first-launch.js"></script>
+    <script src="./mdl3-loadout.js"></script>
     <script>
         let currentLang = 'zh';
+        let chosenMode = null;
 
         function finishUiStartup() {
             document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
@@ -838,150 +459,104 @@
         const i18n = {
             zh: {
                 // UI
-                btnOverlay: "悬浮窗", setOverlayTitle: "悬浮窗外观", setOverlayLabel: "如果悬浮窗已锁定，点击此处恢复可拖拽状态。",
-                btnUnlock: "解锁", appTitle: "绝地潜兵2 战备触发器", btnSettings: "游戏设置", btnPresets: "预设管理", btnSponsor: "赞助", btnOpenLib: "打开战备库",
-                emptySlot: "空置槽位 (点击前往战备库添加)", clickToBind: "点击绑定", waiting: "等待输入...",
+                btnOverlay: "悬浮窗", setOverlayTitle: "悬浮窗外观", setOverlayLabel: "窗口拖动",
+                btnUnlock: "解锁", appTitle: "绝地潜兵2 战备触发器", btnSettings: "设置", btnSponsor: "赞助", btnOpenLib: "战备库",
+                emptySlot: "添加战备", clickToBind: "绑定按键", waiting: "等待输入...",
                 unboundSub: "未绑定触发键", bindSub: "按下组合键，回车确认 (ESC取消)", boundSub: "右键点击清除绑定",
                 libTitle: "战备配置档案库", btnDone: "完成", dragHint: "按住拖动排序 (不改变键位)",
-                libFavoriteHint: "右键收藏 / 取消收藏，收藏的战备会置顶显示在“最爱”分类。",
+                libFavoriteHint: "右键收藏或取消 · 最爱置顶",
                 cat_favorites: "最爱", libSearchResults: "搜索结果", favoriteAdd: "右键收藏", favoriteRemove: "右键取消收藏", favoriteAdded: "已加入最爱", favoriteRemoved: "已取消收藏",
                 searchPh: "搜索战备名称或外号...", searchHint: "你要找的是不是：",
                 setLoadout: "战备栏位", slotCount: "栏位槽数量", setMenu: "战备菜单控制", setMenuKey: "呼出战备栏按键", setMenuMode: "呼出模式", modeHold: "按住", modeToggle: "切换", directionOnly: "仅输入方向", directionOnlyOn: "开启", directionOnlyOff: "关闭",
                 setArrows: "战备指令输入键位", up: "上", down: "下", left: "左", right: "右", saveClose: "保存并关闭",
-                preTitle: "战备预设管理", btnSaveCurrent: "保存当前装配", phPresetName: "输入预设名称...", btnLoad: "加载", btnDel: "删除",
+                btnDel: "删除",
                 cat_support: "支援武器", cat_orbital: "轨道系", cat_eagle: "飞鹰系", cat_emplacement: "防御系", cat_sentry: "哨戒炮", cat_backpack: "背包", cat_vehicle: "载具", cat_mission: "任务通用",
                 
-                // 口令
-                btnImport: "导入口令", btnExport: "口令导出", msgExported: "预设口令已复制到剪贴板！",
-                msgImportSuccess: "预设导入成功！", msgImportFailed: "导入失败：口令格式错误或无效",
-                importTitle: "导入预设口令", importPh: "在此粘贴预设口令...",
-                sharePrefix: "我向你分享了一段战备预设口令，使用战备触发器导入后查看！（{code}）",
-                btnUpdate: "覆盖", btnRename: "重命名",
-                msgConfirmUpdate: "警告：确定要使用当前装配覆盖此预设吗？",
-                msgPreUpdated: "预设已成功覆盖", msgPreRenamed: "预设已重命名",
-                renameTitle: "重命名预设",
 
                 // 提示
                 msgFull: "配置槽位已满 ({count}/{count})", msgClear: "已清除快捷键", msgMacro: "绑定成功:", msgKey: "键位设定成功:", msgConfirm: "该键位已被绑定，是否顶替？", msgOcrHotkeyConflict: "该键位已被设置为 OCR 识别快捷键，无法绑定为战备快捷键", msgExec: ">>> 执行战备", msgSetSaved: "游戏设置已保存",
-                msgEnterName: "请输入预设名称", msgEmptyLoadout: "当前装配为空，无法保存", msgPreSaved: "预设已成功保存", msgPreLoaded: "预设已加载并同步悬浮窗", msgConfirmDel: "警告：确定要删除此预设吗？", msgPresetExists: "保存失败：该预设名称已存在！",
-                btnAddCustom: "+ 自定义战备",
+                btnAddCustom: "自定义战备",
                 setMenuDelay: "菜单展开等待 (ms)", setPressDelay: "按压时长 (ms)", setIntervalDelay: "指令间隔 (ms)",
                 
                 // 自定义
                 addTitle: "添加自定义战备", addCat: "战备分类", addIcon: "战备图标", uploadBtn: "选择文件", nameZh: "中文名称", nameEn: "英文名称",
                 addSeq: "指令序列 (输入W A S D)", addOcr: "OCR 匹配字段", addSave: "保存并添加", msgInvalidSeq: "序列只能包含W A S D", msgFillAll: "请填写名称、分类和指令序列", msgCustomSaved: "自定义战备已添加！",
-                addHint: "提示：点击自定义战备卡片上的 × 按钮可将其删除。", msgConfirmDelCustom: "警告：确定要删除该自定义战备吗？",
+                msgConfirmDelCustom: "警告：确定要删除该自定义战备吗？",
                 addNameZhPh: "输入中文名称", addNameEnPh: "输入英文名称", addSeqPh: "例如:WDSSS", addOcrPh: "例如: C4背包, C4 Pack, B/MD C4 背包",
                 
                 // 悬浮窗
-                ovOpacity: "透明度", ovSize: "宽高尺寸", ovStyle: "按键样式", ovText: "文本", ovIcon: "图标",
+                ovOpacity: "透明度", ovSize: "宽高尺寸", ovStyle: "快捷键样式", ovText: "文本", ovIcon: "键帽",
                 autoOpenOverlay: "启动时自动开启悬浮窗", autoOpenOverlayOn: "开启", autoOpenOverlayOff: "关闭",
                 autoLockOverlay: "悬浮窗呼出时自动锁定", autoLockOverlayOn: "开启", autoLockOverlayOff: "关闭",
                 ovCtrlTitle: "悬浮窗控制", ovCtrlUp: "向上选择", ovCtrlDown: "向下选择", ovCtrlExec: "执行选定战备",
                 
                 // 设置说明
-                descUnlock: "悬浮窗处于锁定状态时,请点击此处解锁", descOpacity: "调整悬浮窗背景的透明度", descSize: "自定义悬浮窗的宽高数值", descStyle: "自定义悬浮窗内显示的按键风格",
-                descAutoOpenOverlay: "程序启动并加载完成后自动显示悬浮窗，默认关闭。", descAutoLockOverlay: "每次显示悬浮窗后自动设为不可拖动和鼠标穿透，默认关闭。",
-                descSlotCount: "设置主界面显示的战备槽位数量，最多支持 14 个。",
-                descOvUp: "设置悬浮窗选中框向上移动的按键(留空为默认配置)", descOvDown: "设置悬浮窗选中框向下移动的按键(留空为默认配置)", descOvExec: "一键执行悬浮窗当前选中的战备指令。(留空为默认配置)",
-                descMenuKey: "在此设定你在游戏内用于呼出战备菜单的按键", descMenuMode: "在此选择你游戏内的设定", descDirectionOnly: "开启后只输入战备方向序列，不再按下或松开呼出战备栏按键。", descMenuDelay: "按下呼出键后，等待多少毫秒再开始输入指令", descPressDelay: "模拟每次按下方向键的持续时间",
-                descIntervalDelay: "松开上一个按键与按下下一个按键之间的间隔时间", descUpKey: "游戏设定的“上”指令键", descDownKey: "游戏设定的“下”指令键", descLeftKey: "游戏设定的“左”指令键", descRightKey: "游戏设定的“右”指令键",
-                descAddCat: "该战备所属的分类", descAddIcon: "上传战备图标，推荐使用SVG或PNG", descAddZh: "战备在中文界面下的显示名称", descAddEn: "战备在英文界面下的显示名称", descAddSeq: "请使用 WASD 字母输入指令，忽略大小写", descAddOcr: "OCR 自动识别只会对比这里的字段，请使用英文逗号分隔多个可能识别到的写法。",
-                sponsorTitle: "赞助",
-                sponsorMsg: "赞助全凭自愿，但如果可以的话烦请在Github点一个star吧",
-                sponsorGo: "前往Github",
-                sponsorClose: "明白了",
+                descAutoLockOverlay: "锁定后鼠标穿透。",
+                descDirectionOnly: "跳过菜单键。", descAddIcon: "上传战备图标，推荐使用SVG或PNG", descAddOcr: "多个名称用英文逗号分隔。",
+                starGo: "前往 GitHub",
+                sponsorClose: "关闭",
                 sponsorImageAlt: "微信赞赏码",
                 msgGitHubFail: "无法打开 Github，请稍后重试。",
                 starTitle: "感谢使用",
                 starMessage: "您已经使用本软件{count}次了！如果您愿意花费1分钟前往Github点一个star，作者将会非常开心。",
                 starDismiss: "不再显示",
                 starDismissFailed: "无法保存“不再显示”，请重试。",
-                updateTitle: "检测到新版本",
-                updateMessage: "当前版本 {current}，最新版本 {latest}。是否前往 GitHub Release 下载？",
-                updateDownload: "前往下载",
-                updateLater: "暂不",
-                msgUpdateOpenFailed: "打开下载页面失败",
                 catalogUpdateTitle: "战备数据库已更新",
                 catalogUpdateMessage: "已更新至 v{version}。",
                 catalogUpdateOk: "知道了",
                 ocrHelp: "帮助",
                 ocrTitle: "OCR 自动识别", ocrRegion: "识别区域", ocrSelectRegion: "框选识别区域", ocrDisplay: "识别屏幕", ocrPrimaryDisplay: "主屏幕", ocrHotkey: "识别快捷键", toastEnabled: "提示气泡", toastOn: "开启", toastOff: "关闭", ocrRegionUnset: "未设置", ocrRegionSet: "已设置: {width} x {height} @ {x},{y}",
-                descOcrRegion: "在屏幕叠加层上拖动鼠标框选游戏左上角战备栏文字区域，保存后 OCR 只识别此区域。", descOcrDisplay: "选择游戏所在的显示器，框选窗口只会出现在这块屏幕上。", descOcrHotkey: "按下该快捷键后自动识别区域内文字，并和中英文战备库名称比对后装备识别结果。", descToastEnabled: "在玩家屏幕底部稍微靠上的位置显示提示气泡。",
                 msgOcrSelectStarted: "请在屏幕上拖动框选 OCR 识别区域", msgOcrRegionSaved: "OCR 识别区域已保存", msgOcrNoRegion: "请先在设置中框选 OCR 识别区域", msgOcrRunning: "OCR 识别中...", msgOcrNoText: "OCR 未识别到文字", msgOcrNoMatch: "未匹配到战备", msgOcrLoaded: "已成功装备 {count} 个战备", msgOcrNoSpace: "剩余战备空位不足", msgOcrFailed: "OCR 识别失败: {error}", msgMacroFailed: "按键发送失败: {error}", msgOverlayFailed: "悬浮窗操作失败: {error}", msgUnlockFailed: "悬浮窗解锁失败: {error}", announcementOk: "我知道了"
             },
             en: {
                 // UI
-                btnOverlay: "OVERLAY", setOverlayTitle: "OVERLAY APPEARANCE", setOverlayLabel: "If overlay is locked, click here to make it draggable again.",
-                btnUnlock: "UNLOCK OVERLAY", appTitle: "HD2 Trigger", btnSettings: "GAME SETTINGS", btnPresets: "PRESETS", btnSponsor: "SPONSOR", btnOpenLib: "OPEN LIBRARY",
-                emptySlot: "EMPTY SLOT (CLICK TO ADD)", clickToBind: "CLICK TO BIND", waiting: "WAITING...",
-                unboundSub: "NO HOTKEY BOUND", bindSub: "PRESS CHORD, ENTER TO CONFIRM (ESC CANCEL)", boundSub: "RIGHT CLICK TO CLEAR",
-                libTitle: "STRATAGEM LIBRARY", btnDone: "DONE", dragHint: "Hold and drag to reorder",
-                libFavoriteHint: "Right-click to favorite or unfavorite. Favorites are pinned to the top of the library.",
-                cat_favorites: "FAVORITES", libSearchResults: "SEARCH RESULTS", favoriteAdd: "Right-click to favorite", favoriteRemove: "Right-click to unfavorite", favoriteAdded: "Added to favorites", favoriteRemoved: "Removed from favorites",
-                searchPh: "Search by name...", searchHint: "Did you mean:",
-                setLoadout: "STRATAGEM LOADOUT", slotCount: "LOADOUT SLOTS", setMenu: "STRATAGEM MENU CONTROL", setMenuKey: "MENU KEY", setMenuMode: "TRIGGER MODE (HOLD / TOGGLE)", modeHold: "HOLD", modeToggle: "TOGGLE", directionOnly: "DIRECTION INPUT ONLY", directionOnlyOn: "ON", directionOnlyOff: "OFF",
-                setArrows: "STRATAGEM INPUT KEYS", up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT", saveClose: "SAVE & CLOSE",
-                preTitle: "LOADOUT PRESETS", btnSaveCurrent: "SAVE CURRENT", phPresetName: "Enter preset name...", btnLoad: "LOAD", btnDel: "DELETE",
-                cat_support: "SUPPORT WEAPONS", cat_orbital: "ORBITAL STRIKES", cat_eagle: "EAGLE STRIKES", cat_emplacement: "EMPLACEMENTS", cat_sentry: "SENTRIES", cat_backpack: "BACKPACKS", cat_vehicle: "VEHICLES", cat_mission: "MISSION / GENERAL",
+                btnOverlay: "Overlay", setOverlayTitle: "Overlay appearance", setOverlayLabel: "Window dragging",
+                btnUnlock: "Unlock overlay", appTitle: "HD2 Trigger", btnSettings: "Settings", btnSponsor: "Sponsor", btnOpenLib: "Library",
+                emptySlot: "Add stratagem", clickToBind: "Bind key", waiting: "Waiting...",
+                unboundSub: "No hotkey bound", bindSub: "Press chord, enter to confirm (ESC cancel)", boundSub: "Right click to clear",
+                libTitle: "Stratagem library", btnDone: "Done", dragHint: "Hold and drag to reorder",
+                libFavoriteHint: "Right-click to pin a favorite",
+                cat_favorites: "Favorites", libSearchResults: "Search results", favoriteAdd: "Right-click to favorite", favoriteRemove: "Right-click to unfavorite", favoriteAdded: "Added to favorites", favoriteRemoved: "Removed from favorites",
+                searchPh: "Search by name or alias", searchHint: "Did you mean:",
+                setLoadout: "Stratagem loadout", slotCount: "Loadout slots", setMenu: "Stratagem menu control", setMenuKey: "Menu key", setMenuMode: "Menu behavior", modeHold: "Hold", modeToggle: "Toggle", directionOnly: "Direction input only", directionOnlyOn: "On", directionOnlyOff: "Off",
+                setArrows: "Directional keys", up: "Up", down: "Down", left: "Left", right: "Right", saveClose: "Save and close",
+                btnDel: "Delete",
+                cat_support: "Support weapons", cat_orbital: "Orbital strikes", cat_eagle: "Eagle strikes", cat_emplacement: "Emplacements", cat_sentry: "Sentries", cat_backpack: "Backpacks", cat_vehicle: "Vehicles", cat_mission: "Mission / general",
                 
-                // 预设口令
-                btnImport: "IMPORT CODE", btnExport: "EXPORT CODE", msgExported: "Preset code copied to clipboard!",
-                msgImportSuccess: "Preset imported successfully!", msgImportFailed: "Import failed: Invalid code format",
-                importTitle: "IMPORT PRESET CODE", importPh: "Paste preset code here...",
-                sharePrefix: "I shared a loadout preset code with you, import it in HD2 Trigger to view! ({code})",
-                btnUpdate: "OVERWRITE", btnRename: "RENAME",
-                msgConfirmUpdate: "WARNING: Overwrite this preset with current loadout?",
-                msgPreUpdated: "PRESET OVERWRITTEN SUCCESSFULLY", msgPreRenamed: "PRESET RENAMED SUCCESSFULLY",
-                renameTitle: "RENAME PRESET",
 
                 // 提示
-                msgFull: "SLOTS FULL ({count}/{count})", msgClear: "HOTKEY CLEARED", msgMacro: "MACRO BOUND:", msgKey: "KEY ASSIGNED:", msgConfirm: "KEY IN USE. REPLACE IT?", msgOcrHotkeyConflict: "This key is already used as the OCR hotkey and cannot be bound to a stratagem.", msgExec: ">>> EXECUTE MACRO", msgSetSaved: "SETTINGS SAVED",
-                msgEnterName: "PLEASE ENTER A PRESET NAME", msgEmptyLoadout: "LOADOUT IS EMPTY", msgPreSaved: "PRESET SAVED SUCCESSFULLY", msgPreLoaded: "PRESET LOADED AND SYNCED", msgConfirmDel: "WARNING: DELETE THIS PRESET?", msgPresetExists: "FAILED: PRESET NAME ALREADY EXISTS!",
-                btnAddCustom: "+ ADD CUSTOM",
-                setMenuDelay: "MENU OPEN DELAY (ms)", setPressDelay: "PRESS DURATION (ms)", setIntervalDelay: "INTERVAL DELAY (ms)",
+                msgFull: "SLOTS FULL ({count}/{count})", msgClear: "Hotkey cleared", msgMacro: "Macro bound:", msgKey: "Key assigned:", msgConfirm: "KEY IN USE. REPLACE IT?", msgOcrHotkeyConflict: "This key is already used as the OCR hotkey and cannot be bound to a stratagem.", msgExec: "Running stratagem", msgSetSaved: "Settings saved",
+                btnAddCustom: "Custom stratagem",
+                setMenuDelay: "Menu delay (ms)", setPressDelay: "Press duration (ms)", setIntervalDelay: "Input interval (ms)",
                 
                 // 自定义战备
-                addTitle: "ADD CUSTOM STRATAGEM", addCat: "CATEGORY", addIcon: "ICON (.svg)", uploadBtn: "CHOOSE FILE", nameZh: "NAME (ZH)", nameEn: "NAME (EN)",
-                addSeq: "SEQUENCE (USE W A S D)", addOcr: "OCR MATCH TERMS", addSave: "SAVE & ADD", msgInvalidSeq: "Sequence must only contain W, A, S, D", msgFillAll: "Please fill names, category and sequence", msgCustomSaved: "Custom stratagem added!",
-                addHint: "Hint: Click the × button on a custom stratagem card to delete it.", msgConfirmDelCustom: "WARNING: Delete this custom stratagem?",
+                addTitle: "Add custom stratagem", addCat: "Category", addIcon: "ICON (.svg)", uploadBtn: "Choose file", nameZh: "Name (zh)", nameEn: "Name (en)",
+                addSeq: "Sequence (use w a s d)", addOcr: "OCR match terms", addSave: "SAVE & ADD", msgInvalidSeq: "Sequence must only contain W, A, S, D", msgFillAll: "Please fill names, category and sequence", msgCustomSaved: "Custom stratagem added!",
+                msgConfirmDelCustom: "WARNING: Delete this custom stratagem?",
                 addNameZhPh: "Enter Chinese name", addNameEnPh: "Enter English name", addSeqPh: "e.g. W A S D", addOcrPh: "e.g. C4背包, C4 Pack, B/MD C4 Backpack",
                 
                 // 悬浮窗
-                ovOpacity: "OPACITY", ovSize: "SIZE (W x H)", ovStyle: "HOTKEY STYLE", ovText: "TEXT", ovIcon: "ICON",
-                autoOpenOverlay: "AUTO-OPEN OVERLAY ON STARTUP", autoOpenOverlayOn: "ON", autoOpenOverlayOff: "OFF",
-                autoLockOverlay: "AUTO-LOCK OVERLAY WHEN SHOWN", autoLockOverlayOn: "ON", autoLockOverlayOff: "OFF",
-                ovCtrlTitle: "OVERLAY CONTROLS", ovCtrlUp: "SCROLL UP", ovCtrlDown: "SCROLL DOWN", ovCtrlExec: "EXECUTE SELECTION",
+                ovOpacity: "Opacity", ovSize: "Size (W × H)", ovStyle: "Hotkey style", ovText: "Text", ovIcon: "Keycaps",
+                autoOpenOverlay: "Auto-open overlay on startup", autoOpenOverlayOn: "On", autoOpenOverlayOff: "Off",
+                autoLockOverlay: "Auto-lock overlay when shown", autoLockOverlayOn: "On", autoLockOverlayOff: "Off",
+                ovCtrlTitle: "Overlay controls", ovCtrlUp: "Scroll up", ovCtrlDown: "Scroll down", ovCtrlExec: "Execute selection",
                 
                 // 设置说明
-                descUnlock: "Click if the overlay window cannot be dragged.", descOpacity: "Adjust the background transparency of the overlay.", descSize: "Set the width and height of the overlay on screen.", descStyle: "Display hotkeys as plain text or keycap style icons.",
-                descAutoOpenOverlay: "Automatically show the overlay after startup finishes. Off by default.", descAutoLockOverlay: "Automatically make the overlay click-through and not draggable whenever it is shown. Off by default.",
-                descSlotCount: "Set how many loadout slots are shown. Max 14.",
-                descOvUp: "Scroll up the stratagem list in the overlay. (Leave empty for default)", descOvDown: "Scroll down the stratagem list in the overlay. (Leave empty for default)", descOvExec: "Execute the currently selected stratagem in the overlay. (Leave empty for default)",
-                descMenuKey: "The key used to open the stratagem menu in-game.", descMenuMode: "Hold the key to keep menu open, or press once to toggle.", descDirectionOnly: "Only type the directional sequence without pressing or releasing the stratagem menu key.", descMenuDelay: "Time to wait after opening the menu before typing commands.", descPressDelay: "How long each directional key is held down.",
-                descIntervalDelay: "Time between releasing one key and pressing the next.", descUpKey: "In-game directional key mapped to UP.", descDownKey: "In-game directional key mapped to DOWN.", descLeftKey: "In-game directional key mapped to LEFT.", descRightKey: "In-game directional key mapped to RIGHT.",
-                descAddCat: "Select the library category for this stratagem.", descAddIcon: "Upload an icon, SVG or PNG with transparent background recommended.", descAddZh: "Display name in the Chinese interface.", descAddEn: "Display name in the English interface.", descAddSeq: "Use letters W A S D to input sequence, case-insensitive.", descAddOcr: "OCR auto equip only compares these terms. Separate multiple possible OCR spellings with English commas.",
-                sponsorTitle: "Sponsor",
-                sponsorMsg: "Sponsorship is entirely voluntary. If you can, please give this project a star on GitHub.",
-                sponsorGo: "Open GitHub",
-                sponsorClose: "Got it",
+                descAutoLockOverlay: "Locked overlays pass clicks through.",
+                descDirectionOnly: "Skip the menu key.", descAddIcon: "Upload an icon, SVG or PNG with transparent background recommended.", descAddOcr: "Separate names with commas.",
+                starGo: "Open GitHub",
+                sponsorClose: "Close",
                 sponsorImageAlt: "WeChat sponsorship QR code",
                 msgGitHubFail: "Could not open GitHub. Please try again later.",
                 starTitle: "Thanks for using the app",
                 starMessage: "You have used this app {count} times! If you could spare a minute to give it a star on GitHub, it would make the author very happy.",
                 starDismiss: "Don't show again",
                 starDismissFailed: "Could not save your preference. Please try again.",
-                updateTitle: "NEW VERSION AVAILABLE",
-                updateMessage: "Version {latest} is available. You are currently using {current}.",
-                updateDownload: "GO TO DOWNLOAD",
-                updateLater: "NOT NOW",
-                msgUpdateOpenFailed: "Failed to open the download page",
-                catalogUpdateTitle: "STRATAGEM DATABASE UPDATED",
+                catalogUpdateTitle: "Stratagem database updated",
                 catalogUpdateMessage: "Updated to v{version}.",
-                catalogUpdateOk: "OK",
+                catalogUpdateOk: "Ok",
                 ocrHelp: "Help",
-                ocrTitle: "OCR AUTO LOADOUT", ocrRegion: "OCR REGION", ocrSelectRegion: "SELECT REGION", ocrDisplay: "OCR SCREEN", ocrPrimaryDisplay: "PRIMARY SCREEN", ocrHotkey: "OCR HOTKEY", toastEnabled: "TOAST NOTIFICATIONS", toastOn: "ON", toastOff: "OFF", ocrRegionUnset: "NOT SET", ocrRegionSet: "SET: {width} x {height} @ {x},{y}",
-                descOcrRegion: "Drag a rectangle over the in-game stratagem text area. OCR will only read this saved region until you replace it.", descOcrDisplay: "Select the monitor where the game is running. The region selector will only appear on that screen.", descOcrHotkey: "Press this hotkey to recognize the selected region and equip stratagems matched against the English and Chinese library names.", descToastEnabled: "Show notification bubbles slightly above the bottom of the player screen.",
+                ocrTitle: "OCR auto loadout", ocrRegion: "OCR region", ocrSelectRegion: "Select region", ocrDisplay: "OCR screen", ocrPrimaryDisplay: "Primary screen", ocrHotkey: "OCR hotkey", toastEnabled: "Toast notifications", toastOn: "On", toastOff: "Off", ocrRegionUnset: "Not set", ocrRegionSet: "SET: {width} x {height} @ {x},{y}",
                 msgOcrSelectStarted: "Drag on screen to select the OCR region", msgOcrRegionSaved: "OCR region saved", msgOcrNoRegion: "Select an OCR region in settings first", msgOcrRunning: "OCR recognizing...", msgOcrNoText: "OCR did not read any text", msgOcrNoMatch: "No stratagems matched", msgOcrLoaded: "Successfully equipped {count} stratagems", msgOcrNoSpace: "Not enough remaining stratagem slots", msgOcrFailed: "OCR failed: {error}", msgMacroFailed: "Input failed: {error}", msgOverlayFailed: "Overlay operation failed: {error}", msgUnlockFailed: "Could not unlock overlay: {error}", announcementOk: "Got it"
             }
         };
@@ -1101,21 +676,22 @@
         let stratagemDB = [...defaultStratagemDB];
         let customStratagems = [];
         let activeLoadout = [];
-        let savedPresets = [];
+        let mdl3State = { status: "offline", entries: [] };
+        let mdl3Generation = 0;
+        let mdl3InstallError = "";
         const DEFAULT_SLOT_COUNT = 10;
         const MAX_SLOT_COUNT = 14;
-        const MAX_PRESET_NAME_LENGTH = 40;
         const MAX_CUSTOM_NAME_LENGTH = 64;
         const MAX_CUSTOM_SEQUENCE_LENGTH = 32;
         const MAX_ICON_FILE_BYTES = 1024 * 1024;
         const EMPTY_IMAGE_SOURCE = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
         let maxSlots = DEFAULT_SLOT_COUNT;
         let bindingTarget = null;
+        let shortcutPause = {paused: false, revision: -1};
         let bindingFilterTransition = false;
         const bindingDomPressedKeys = new Set();
         let isOverlayVisible = false; 
         let ocrDisplays = [];
-        let pendingUpdateInfo = null;
         let remoteCatalogItems = [];
         let remoteCatalogVersion = 1;
         let pendingCatalogNoticeVersion = null;
@@ -1127,11 +703,13 @@
         let gameSettings = { 
             menuKey: 'ControlLeft', menuMode: 'hold', directionOnly: false, upKey: 'KeyW', downKey: 'KeyS', leftKey: 'KeyA', rightKey: 'KeyD',
             menuOpenDelay: 100, pressDelay: 10, intervalDelay: 10, 
-            ovOpacity: 100, ovWidth: 300, ovHeight: 550, ovStyle: 'text',
+            ovOpacity: 100, ovWidth: 300, ovHeight: 550, ovStyle: 'text', mdl3X: 100, mdl3Y: 30,
             autoOpenOverlay: false, autoLockOverlay: false,
             ovUp: 'WheelUp', ovDown: 'WheelDown', ovExec: 'MouseMiddle',
+            pauseHotkey: '',
             ocrHotkey: 'F8', ocrRegion: null, ocrRegionCoordinateSpace: null, ocrDisplayId: null, showToasts: true,
             slotCount: DEFAULT_SLOT_COUNT,
+            mdl3Sync: false, startupMode: 'ask',
             catalogNoticeVersion: 1,
             favoriteStratagemIds: [],
             overlayPosition: null
@@ -1145,7 +723,7 @@
             'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight',
             'MetaLeft', 'MetaRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
             'NumpadAdd', 'NumpadSubtract', 'NumpadMultiply', 'NumpadDivide', 'NumpadDecimal',
-            'NumpadEnter', 'Enter', 'Escape', 'Backspace', 'Space', 'Tab', 'CapsLock',
+            'NumpadEnter', 'Enter', 'Escape', 'Backspace', 'Space', 'Tab', 'CapsLock', 'Pause',
             'PageUp', 'PageDown', 'Home', 'End', 'Insert', 'Delete', 'Minus', 'Equal',
             'BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Backquote', 'Backslash',
             'Comma', 'Period', 'Slash', 'ContextMenu',
@@ -1166,6 +744,15 @@
         }
 
         const MAX_HOTKEY_CHORD_KEYS = 8;
+        function normalizePauseHotkey(value) {
+            const key = canonicalGlobalKeyName(value);
+            return key && !/^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9])$/.test(key) ? key : '';
+        }
+
+        function pauseBindingInUse(key) {
+            return ['ocrHotkey', 'ovUp', 'ovDown', 'ovExec'].some(name => gameSettings[name] === key)
+                || activeLoadout.some(slot => slot?.hotkey?.split('+').includes(key));
+        }
         const HOTKEY_MODIFIER_ORDER = new Map([
             'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight',
             'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'
@@ -1240,10 +827,10 @@
         function buildNativeShortcutConfig() {
             const macros = [];
             let overlayIndex = -1;
-            activeLoadout.forEach(item => {
+            currentTriggerLoadout().forEach(item => {
                 if (!item || !item.strat) return;
                 overlayIndex += 1;
-                if (!item.hotkey) return;
+                if (!item.hotkey || !item.strat.seq.length) return;
                 macros.push({
                     hotkey: item.hotkey,
                     payload: buildMacroPayload(item),
@@ -1252,7 +839,8 @@
             });
             return {
                 macros,
-                ocrHotkey: gameSettings.ocrHotkey || null,
+                pauseHotkey: gameSettings.pauseHotkey || null,
+                ocrHotkey: gameSettings.mdl3Sync ? null : (gameSettings.ocrHotkey || null),
                 overlayVisible: isOverlayVisible,
                 overlayUp: isOverlayVisible ? (gameSettings.ovUp || null) : null,
                 overlayDown: isOverlayVisible ? (gameSettings.ovDown || null) : null,
@@ -1275,7 +863,8 @@
                     const next = pendingGlobalInputFilter;
                     pendingGlobalInputFilter = null;
                     try {
-                        await window.electronAPI.setGlobalInputFilter(next.config, next.captureAll);
+                        const pause = await window.electronAPI.setGlobalInputFilter(next.config, next.captureAll);
+                        applyShortcutPause(pause);
                     } catch (error) {
                         console.error('Failed to update global input filter:', error);
                     }
@@ -1371,25 +960,6 @@
             }
         }
 
-        function normalizeImportedPreset(dataObj) {
-            if (!dataObj || typeof dataObj !== 'object' || Array.isArray(dataObj)) return null;
-            if (typeof dataObj.n !== 'string' || !Array.isArray(dataObj.l)) return null;
-            const name = dataObj.n.trim();
-            if (!name || name.length > MAX_PRESET_NAME_LENGTH) return null;
-            if (dataObj.l.length < 1 || dataObj.l.length > MAX_SLOT_COUNT) return null;
-
-            const loadout = [];
-            for (const item of dataObj.l) {
-                if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
-                const stratId = item.s == null ? null : item.s;
-                const hotkey = item.h == null ? null : normalizeHotkeyChord(item.h);
-                if (stratId !== null && (typeof stratId !== 'string' || !/^[A-Za-z0-9_.-]{1,100}$/.test(stratId))) return null;
-                if (item.h != null && hotkey === null) return null;
-                loadout.push({ stratId, hotkey, locked: item.l === true });
-            }
-            return { name, loadout };
-        }
-
         function normalizeOverlayPosition(position) {
             if (!position || typeof position !== 'object') return null;
             const x = Number(position.x);
@@ -1469,7 +1039,7 @@
         }
 
         function clampOverlaySelection() {
-            const validItems = activeLoadout.filter(item => item && item.strat);
+            const validItems = currentTriggerLoadout().filter(item => item && item.strat);
             if (validItems.length === 0) {
                 overlaySelectedIndex = 0;
                 return;
@@ -1749,6 +1319,12 @@
                     cacheSet.menuOpenDelay = 100;
                 }
                 gameSettings = { ...gameSettings, ...cacheSet };
+                gameSettings.mdl3Sync = false; // Only a successful native selection starts a session.
+                const startupMode = window.hd2RuntimeMode.normalizeStartupMode(gameSettings.startupMode);
+                if (gameSettings.startupMode !== startupMode) {
+                    gameSettings.startupMode = startupMode;
+                    settingsChanged = true;
+                }
                 const favoriteIds = normalizeFavoriteStratagemIds(gameSettings.favoriteStratagemIds);
                 if (JSON.stringify(favoriteIds) !== JSON.stringify(gameSettings.favoriteStratagemIds)) settingsChanged = true;
                 gameSettings.favoriteStratagemIds = favoriteIds;
@@ -1777,6 +1353,25 @@
             // Apply them before slower display and catalog I/O can yield another frame.
             updateI18n();
 
+            renderMainList({ syncOverlay: false });
+            await window.showFirstLaunchNotice(currentLang, finishUiStartup);
+            const runtimeMode = await window.hd2RuntimeMode.choose(currentLang, gameSettings.startupMode, finishUiStartup);
+            chosenMode = runtimeMode;
+            gameSettings.mdl3Sync = runtimeMode === 'mdl3';
+            if (gameSettings.mdl3Sync) {
+                document.body.classList.add('mdl3-mode');
+                slotLayoutObserver.disconnect();
+                slotRows.replaceChildren();
+                document.getElementById('mdl3-mini').hidden = false;
+                document.getElementById('mini-settings').append(document.getElementById('btn-top-settings'));
+                document.getElementById('mini-actions').append(document.getElementById('btn-top-overlay'), document.getElementById('shortcut-pause-status'));
+                updateI18n();
+                renderMainList();
+                window.hd2RuntimeMode.sizeMiniWindow();
+                document.getElementById('btn-top-overlay').focus({preventScroll:true});
+            }
+            finishUiStartup();
+
             const requiredInputDefaults = {
                 menuKey: 'ControlLeft', upKey: 'KeyW', downKey: 'KeyS', leftKey: 'KeyA', rightKey: 'KeyD'
             };
@@ -1795,9 +1390,14 @@
                     settingsChanged = true;
                 }
             }
+            const pauseKey = normalizePauseHotkey(gameSettings.pauseHotkey);
+            if (gameSettings.pauseHotkey !== pauseKey) {
+                gameSettings.pauseHotkey = pauseKey;
+                settingsChanged = true;
+            }
 
-            const [displayResult, cacheCustom, cacheLoadout, cachePresets, cachedCatalog] = await Promise.all([
-                window.electronAPI && window.electronAPI.getOcrDisplays
+            const [displayResult, cacheCustom, cacheLoadout, cachedCatalog] = await Promise.all([
+                !gameSettings.mdl3Sync && window.electronAPI && window.electronAPI.getOcrDisplays
                     ? window.electronAPI.getOcrDisplays()
                         .then(displays => ({ ok: true, displays: displays || [] }))
                         .catch(error => {
@@ -1807,7 +1407,6 @@
                     : Promise.resolve({ ok: false, displays: [] }),
                 loadWithMigration('custom_strats.json', 'hd2_custom_stratagems'),
                 loadWithMigration('loadout.json', 'hd2_macro_current_loadout'),
-                loadWithMigration('presets.json', 'hd2_macro_presets'),
                 window.electronAPI && typeof window.electronAPI.loadCachedStratagemCatalog === 'function'
                     ? window.electronAPI.loadCachedStratagemCatalog().catch(() => null)
                     : Promise.resolve(null)
@@ -1841,23 +1440,19 @@
 
             activeLoadout = restoreLoadout(cacheLoadout, maxSlots);
 
-            if (cachePresets && Array.isArray(cachePresets)) {
-                savedPresets = cachePresets;
-            }
-
             await syncGlobalInputFilter();
 
             if(window.electronAPI && window.electronAPI.updateOverlaySettings) {
-                window.electronAPI.updateOverlaySettings({ opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle });
+                window.electronAPI.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y });
             }
             
             updateI18n();
             renderMainList({ syncOverlay: true });
             finishUiStartup();
+            if (gameSettings.mdl3Sync) void startMdl3Sync();
             if (remoteCatalogVersion > gameSettings.catalogNoticeVersion) {
                 showCatalogUpdateModal(remoteCatalogVersion);
             }
-            if (window.freeSoftwareNotice) await window.freeSoftwareNotice.initialize(currentLang);
             void prepareStartupStarReminder();
             if (gameSettings.autoOpenOverlay === true) {
                 await window.handleToggleOverlay();
@@ -1868,11 +1463,12 @@
             if (!window.electronAPI) return;
             try {
                 isOverlayVisible = await window.electronAPI.toggleOverlay();
+                window.document?.getElementById('btn-top-overlay')?.setAttribute('aria-pressed', String(isOverlayVisible));
                 await syncGlobalInputFilter();
                 if (isOverlayVisible) {
                     await window.electronAPI.resizeOverlay(gameSettings.ovWidth, gameSettings.ovHeight);
-                    await window.electronAPI.updateOverlaySettings({ opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle });
-                    await window.electronAPI.updateOverlay(activeLoadout);
+                    await window.electronAPI.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y });
+                    await window.electronAPI.updateOverlay(currentTriggerLoadout());
                     await window.electronAPI.updateSelection(overlaySelectedIndex);
                     if (gameSettings.autoLockOverlay === true) {
                         try {
@@ -1885,6 +1481,7 @@
                 }
             } catch (error) {
                 isOverlayVisible = false;
+                window.document?.getElementById('btn-top-overlay')?.setAttribute('aria-pressed', 'false');
                 syncGlobalInputFilter();
                 showToast(i18n[currentLang].msgOverlayFailed.replace('{error}', String(error)), true);
             }
@@ -1909,34 +1506,65 @@
             renderMainList({ syncOverlay: true });
         }
 
-        window.toggleLanguage = () => {
-            currentLang = currentLang === 'zh' ? 'en' : 'zh';
+        window.setLanguage = (language) => {
+            if (language === currentLang || !['zh', 'en'].includes(language)) return;
+            currentLang = language;
+            window.electronAPI?.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y });
             gameSettings.language = currentLang;
             saveDataToLocal('settings.json', gameSettings, 'hd2_macro_settings');
-            updateI18n(); renderMainList();
+            updateI18n(); renderMainList({ syncOverlay: true });
             if (document.getElementById('library-modal').classList.contains('active')) {
                 const keyword = document.getElementById('lib-search-input').value;
                 renderLibrary(keyword);
             }
-            if (document.getElementById('presets-modal').classList.contains('active')) renderPresets();
         }
 
         function updateI18n() {
             const lang = i18n[currentLang];
-            window.freeSoftwareNotice?.setLanguage(currentLang);
-            document.getElementById('btn-top-overlay').textContent = lang.btnOverlay;
+            document.getElementById("mdl3-label").textContent = currentLang === "zh" ? "本次运行模式" : "Session mode";
+            document.getElementById("runtime-mode-current").textContent = gameSettings.mdl3Sync ? 'MDL3' : 'OCR';
+            document.getElementById("mdl3-desc").textContent = currentLang === "zh" ? "重启可切换。MDL3 使用常规指令。" : "Restart to switch. MDL3 uses normal codes.";
+            document.getElementById('btn-set-ocrRegion')?.closest('.set-group')?.toggleAttribute('hidden', gameSettings.mdl3Sync);
+            document.getElementById('mdl3-position').hidden = !gameSettings.mdl3Sync;
+            document.getElementById('mdl3-position-label').textContent = currentLang === 'zh' ? '布局与透明度在游戏内 MDL3 → 战备触发器 HUD 调整。' : 'In game: MDL3 → MOD settings → HD2 Trigger HUD. Adjust layout, spacing, opacity and position.';
+            for (const id of ['input-set-opacity', 'input-set-w']) document.getElementById(id).closest('.set-row').hidden = gameSettings.mdl3Sync;
+            document.getElementById('btn-set-unlock').closest('.set-row').hidden = gameSettings.mdl3Sync;
+            document.getElementById('style-text').closest('.set-row').hidden = gameSettings.mdl3Sync;
+            document.getElementById('auto-lock-overlay-on').closest('.set-row').hidden = gameSettings.mdl3Sync;
+            document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
+            const zh = currentLang === 'zh';
+            document.getElementById('txt-set-pauseHotkey').textContent = zh ? '暂停／继续快捷键' : 'Pause / resume shortcuts';
+            document.getElementById('label-startup-mode').textContent = zh ? '默认启动方式' : 'Default startup mode';
+            document.getElementById('startup-mode-hint').textContent = zh ? '下次启动时生效。' : 'Applies on next launch.';
+            document.getElementById('startup-ask').textContent = zh ? '每次询问' : 'Ask each time';
+            document.getElementById('pause-hotkey-hint').textContent = zh ? '可选。使用非字母、非数字键，右键清除。' : 'Optional. Choose a non-letter, non-digit key. Right-click to clear.';
+            updatePauseControls();
+            for (const id of ['label-loadout', 'loadout-title']) document.getElementById(id).textContent = zh ? '战备配装' : 'Loadout';
+            document.getElementById('nav-mode-label').textContent = zh ? '运行模式' : 'Session mode';
+            for (const [action, label] of Object.entries(zh ? {tray:'收起到托盘', minimize:'最小化', close:'退出'} : {tray:'Hide to tray', minimize:'Minimize', close:'Quit'})) {
+                const button = document.getElementById('window-' + action);
+                button.title = label;
+                button.setAttribute('aria-label', label);
+            }
+            document.getElementById('label-overlay').textContent = gameSettings.mdl3Sync ? (zh ? '局内 HUD' : 'In-game HUD') : lang.btnOverlay;
+            document.getElementById('mdl3-bindings-title').textContent = zh ? '本局战备快捷键' : 'Mission shortcuts';
             document.getElementById('txt-app-title').textContent = lang.appTitle;
-            document.getElementById('btn-top-settings').textContent = lang.btnSettings;
-            document.getElementById('btn-top-presets').textContent = lang.btnPresets;
-            document.getElementById('btn-title-sponsor').textContent = lang.btnSponsor;
-            document.getElementById('btn-top-lib').textContent = lang.btnOpenLib;
+            document.getElementById('label-settings').textContent = lang.btnSettings;
+            document.getElementById('label-sponsor').textContent = lang.btnSponsor;
+            document.getElementById('label-language').textContent = zh ? '界面语言' : 'Language';
+            document.getElementById('label-mdl3-package').textContent = zh ? 'MDL3 配套模组' : 'MDL3 companion mod';
+            document.getElementById('btn-mdl3-folder').textContent = zh ? '打开文件夹' : 'Open folder';
+            document.getElementById('workspace-nav').setAttribute('aria-label', zh ? '导航' : 'Navigation');
+            selectSetting('language-zh', zh);
+            selectSetting('language-en', !zh);
+            document.getElementById('label-library').textContent = lang.btnOpenLib;
             document.getElementById('txt-lib-title').textContent = lang.libTitle;
             document.getElementById('txt-lib-favorite-hint').textContent = lang.libFavoriteHint;
             document.getElementById('btn-lib-done').textContent = lang.btnDone;
             document.getElementById('txt-set-title').textContent = lang.btnSettings;
             document.getElementById('btn-set-done').textContent = lang.saveClose;
             document.getElementById('txt-set-menu').textContent = lang.setMenu;
-            document.getElementById('txt-set-loadout').textContent = lang.setLoadout;
+            document.getElementById('txt-set-loadout').textContent = gameSettings.mdl3Sync ? (zh ? '运行模式' : 'Session mode') : lang.setLoadout;
             document.getElementById('txt-set-slotCount').textContent = lang.slotCount;
             document.getElementById('txt-set-menuKey').textContent = lang.setMenuKey;
             document.getElementById('txt-set-menuMode').textContent = lang.setMenuMode;
@@ -1955,38 +1583,20 @@
             document.getElementById('txt-set-down').textContent = lang.down;
             document.getElementById('txt-set-left').textContent = lang.left;
             document.getElementById('txt-set-right').textContent = lang.right;
-            document.getElementById('btn-lang').textContent = currentLang === 'zh' ? 'EN / 中文' : 'ZH / EN';
             document.getElementById('btn-confirm-cancel').textContent = currentLang === 'zh' ? '取消' : 'CANCEL';
             document.getElementById('btn-confirm-ok').textContent = currentLang === 'zh' ? '确认' : 'CONFIRM';
             document.getElementById('txt-confirm-title').textContent = currentLang === 'zh' ? '警告' : 'WARNING';
-            document.getElementById('txt-sponsor-title').textContent = lang.sponsorTitle;
-            document.getElementById('txt-sponsor-msg').textContent = lang.sponsorMsg;
-            document.getElementById('btn-sponsor-go').textContent = lang.sponsorGo;
-            document.getElementById('btn-sponsor-close').textContent = lang.sponsorClose;
+            const sponsorClose = document.getElementById('btn-sponsor-close');
+            sponsorClose.title = lang.sponsorClose;
+            sponsorClose.setAttribute('aria-label', lang.sponsorClose);
             document.getElementById('sponsor-code').alt = lang.sponsorImageAlt;
             updateStarReminderText();
-            if (pendingUpdateInfo) updateUpdateModalText();
+            window.hd2AppUpdate.render();
             updateCatalogModalText();
-            document.getElementById('txt-pre-title').textContent = lang.preTitle;
-            document.getElementById('btn-pre-done').textContent = lang.btnDone;
-            document.getElementById('preset-name-input').placeholder = lang.phPresetName;
-            document.getElementById('btn-pre-save').textContent = lang.btnSaveCurrent;  
-            document.getElementById('btn-lib-add').textContent = lang.btnAddCustom;
+            document.getElementById('label-add-custom').textContent = lang.btnAddCustom;
             
 
-            document.getElementById('btn-pre-import').textContent = lang.btnImport;
-            document.getElementById('txt-import-title').textContent = lang.importTitle;
-            document.getElementById('import-code-input').placeholder = lang.importPh;
-            document.getElementById('btn-import-cancel').textContent = currentLang === 'zh' ? '取消' : 'CANCEL';
-            document.getElementById('btn-import-ok').textContent = currentLang === 'zh' ? '导入' : 'IMPORT';
-
-
-            document.getElementById('txt-rename-title').textContent = lang.renameTitle;
-            document.getElementById('btn-rename-cancel').textContent = currentLang === 'zh' ? '取消' : 'CANCEL';
-            document.getElementById('btn-rename-ok').textContent = currentLang === 'zh' ? '确认' : 'CONFIRM';
-
-
-            document.getElementById('txt-set-overlayTitle').textContent = lang.setOverlayTitle;
+            document.getElementById('txt-set-overlayTitle').textContent = gameSettings.mdl3Sync ? (zh ? '局内 HUD' : 'In-game HUD') : lang.setOverlayTitle;
             document.getElementById('txt-set-overlayLabel').textContent = lang.setOverlayLabel;
             document.getElementById('btn-set-unlock').textContent = lang.btnUnlock;
             document.getElementById('txt-set-opacity').textContent = lang.ovOpacity;
@@ -1994,13 +1604,13 @@
             document.getElementById('txt-set-style').textContent = lang.ovStyle;
             document.getElementById('style-text').textContent = lang.ovText;
             document.getElementById('style-svg').textContent = lang.ovIcon;
-            document.getElementById('txt-set-autoOpenOverlay').textContent = lang.autoOpenOverlay;
+            document.getElementById('txt-set-autoOpenOverlay').textContent = gameSettings.mdl3Sync ? (zh ? '启动时开启局内 HUD' : 'Show in-game HUD on startup') : lang.autoOpenOverlay;
             document.getElementById('auto-open-overlay-on').textContent = lang.autoOpenOverlayOn;
             document.getElementById('auto-open-overlay-off').textContent = lang.autoOpenOverlayOff;
             document.getElementById('txt-set-autoLockOverlay').textContent = lang.autoLockOverlay;
             document.getElementById('auto-lock-overlay-on').textContent = lang.autoLockOverlayOn;
             document.getElementById('auto-lock-overlay-off').textContent = lang.autoLockOverlayOff;
-            document.getElementById('txt-set-overlayCtrlTitle').textContent = lang.ovCtrlTitle;
+            document.getElementById('txt-set-overlayCtrlTitle').textContent = gameSettings.mdl3Sync ? (zh ? 'HUD 快捷键' : 'HUD shortcuts') : lang.ovCtrlTitle;
             document.getElementById('txt-set-ctrlUp').textContent = lang.ovCtrlUp;
             document.getElementById('txt-set-ctrlDown').textContent = lang.ovCtrlDown;
             document.getElementById('txt-set-ctrlExec').textContent = lang.ovCtrlExec;
@@ -2015,31 +1625,22 @@
             document.getElementById('toast-off').textContent = lang.toastOff;
 
 
-            document.getElementById('txt-desc-unlock').textContent = lang.descUnlock;
-            document.getElementById('txt-desc-opacity').textContent = lang.descOpacity;
-            document.getElementById('txt-desc-size').textContent = lang.descSize;
-            document.getElementById('txt-desc-style').textContent = lang.descStyle;
-            document.getElementById('txt-desc-autoOpenOverlay').textContent = lang.descAutoOpenOverlay;
+
+
+
+
+
             document.getElementById('txt-desc-autoLockOverlay').textContent = lang.descAutoLockOverlay;
-            document.getElementById('txt-desc-slotCount').textContent = lang.descSlotCount;
-            document.getElementById('txt-desc-ovUp').textContent = lang.descOvUp;
-            document.getElementById('txt-desc-ovDown').textContent = lang.descOvDown;
-            document.getElementById('txt-desc-ovExec').textContent = lang.descOvExec;
-            document.getElementById('txt-desc-ocrRegion').textContent = lang.descOcrRegion;
-            document.getElementById('txt-desc-ocrDisplay').textContent = lang.descOcrDisplay;
-            document.getElementById('txt-desc-ocrHotkey').textContent = lang.descOcrHotkey;
-            document.getElementById('txt-desc-toastEnabled').textContent = lang.descToastEnabled;
-            document.getElementById('txt-desc-menuKey').textContent = lang.descMenuKey;
-            document.getElementById('txt-desc-menuMode').textContent = lang.descMenuMode;
+
+
+
             document.getElementById('txt-desc-directionOnly').textContent = lang.descDirectionOnly;
-            document.getElementById('txt-desc-menuDelay').textContent = lang.descMenuDelay;
-            document.getElementById('txt-desc-pressDelay').textContent = lang.descPressDelay;
-            document.getElementById('txt-desc-intervalDelay').textContent = lang.descIntervalDelay;
-            document.getElementById('txt-desc-upKey').textContent = lang.descUpKey;
-            document.getElementById('txt-desc-downKey').textContent = lang.descDownKey;
-            document.getElementById('txt-desc-leftKey').textContent = lang.descLeftKey;
-            document.getElementById('txt-desc-rightKey').textContent = lang.descRightKey;
-            
+
+
+
+
+
+
 
             document.getElementById('txt-add-title').textContent = lang.addTitle;
             document.getElementById('btn-add-cancel').textContent = currentLang === 'zh' ? '取消' : 'CANCEL';
@@ -2055,13 +1656,13 @@
             document.getElementById('txt-add-ocr').textContent = lang.addOcr;
             document.getElementById('add-strat-ocr').placeholder = lang.addOcrPh;
             document.getElementById('btn-add-save').textContent = lang.addSave;
-            document.getElementById('txt-add-hint').textContent = lang.addHint;
+
             
-            document.getElementById('txt-desc-addCat').textContent = lang.descAddCat;
+
             document.getElementById('txt-desc-addIcon').textContent = lang.descAddIcon;
-            document.getElementById('txt-desc-addZh').textContent = lang.descAddZh;
-            document.getElementById('txt-desc-addEn').textContent = lang.descAddEn;
-            document.getElementById('txt-desc-addSeq').textContent = lang.descAddSeq;
+
+
+
             document.getElementById('txt-desc-addOcr').textContent = lang.descAddOcr;
 
             document.getElementById('opt-cat-support').textContent = lang.cat_support;
@@ -2074,6 +1675,7 @@
             document.getElementById('opt-cat-mission').textContent = lang.cat_mission;
 
             document.getElementById('lib-search-input').placeholder = lang.searchPh;
+            document.getElementById('lib-search-input').setAttribute('aria-label', lang.searchPh);
             updateSettingsUI();
         }
 
@@ -2130,13 +1732,95 @@
             return chord.split('+').map(formatSingleDisplayKey).join(' + ');
         }
 
+        function currentTriggerLoadout() {
+            if (!gameSettings.mdl3Sync) return activeLoadout;
+            return window.hd2Mdl3.slots(mdl3State.entries, stratagemDB, activeLoadout);
+        }
+
+        function refreshMdl3View() {
+            clampOverlaySelection();
+            syncGlobalInputFilter();
+            renderMainList({ syncOverlay: true });
+        }
+
+        async function startMdl3Sync() {
+            const generation = ++mdl3Generation;
+            let previous = null;
+            while (generation === mdl3Generation && gameSettings.mdl3Sync) {
+                try {
+                    const raw = await window.electronAPI.waitMdl3Loadout(previous);
+                    if (generation !== mdl3Generation) return;
+                    if (raw !== previous) {
+                        previous = raw;
+                        mdl3State = window.hd2Mdl3.parse(raw);
+                        refreshMdl3View();
+                    }
+                } catch {
+                    if (generation !== mdl3Generation) return;
+                    previous = null;
+                    mdl3State = { status: "invalid", entries: [] };
+                    refreshMdl3View();
+                    await new Promise(resolve => setTimeout(resolve, 2000));
+                }
+            }
+        }
+
+        function mdl3StatusText(count) {
+            const zh = currentLang === "zh";
+            if (mdl3State.status === "active") {
+                return zh ? "已连接 · 本局战备 " + count + " 项" : "Connected · " + count + " live stratagems";
+            }
+            if (mdl3State.status === "idle") return zh ? "已连接 · 等待进入任务" : "Connected · Waiting for a mission";
+            if (mdl3State.status === "waiting") return zh ? "已连接 · 等待本地玩家战备数据" : "Connected · Waiting for local player data";
+            if (mdl3State.status === "invalid") return zh ? "战备数据暂不可读" : "Loadout data unavailable";
+            if (mdl3InstallError) return (zh ? "MDL3 模组安装失败 · " : "MDL3 mod installation failed · ") + mdl3InstallError;
+            return zh ? "等待连接 · 请启用 HUD 和 Data Hub" : "Waiting for HUD and Data Hub";
+        }
+
+        const slotViewport = document.getElementById('slots-container');
+        const slotRows = document.getElementById('slot-rows');
+        const slotLayoutObserver = new ResizeObserver(() => {
+            const rowHeight = slotRows.firstElementChild?.getBoundingClientRect().height;
+            if (!rowHeight || !slotViewport.clientHeight) return;
+            const gap = loadoutRowGap(slotViewport.clientHeight, rowHeight, slotRows.childElementCount);
+            slotRows.style.setProperty('--slot-gap', gap + 'px');
+        });
+
+        function loadoutRowGap(height, rowHeight, count) {
+            const visible = Math.max(1, Math.floor(height / rowHeight));
+            if (count <= visible) return 0;
+            // Each complete row and its share of the remaining space form one scroll step.
+            return Math.max(0, height / visible - rowHeight);
+        }
+
+        function observeLoadoutRows() {
+            slotLayoutObserver.disconnect();
+            if (!slotRows.firstElementChild) return;
+            slotLayoutObserver.observe(slotViewport);
+            slotLayoutObserver.observe(slotRows.firstElementChild);
+        }
+
         function renderMainList(options = {}) {
             const { syncOverlay = false } = options;
-            const container = document.getElementById('slots-container');
+            const live = gameSettings.mdl3Sync === true;
+            const container = document.getElementById(live ? 'mdl3-binding-rows' : 'slot-rows');
             container.innerHTML = '';
             const lang = i18n[currentLang];
-            for (let i = 0; i < maxSlots; i++) {
-                const slot = activeLoadout[i];
+            const slots = currentTriggerLoadout();
+            const status = document.getElementById("mdl3-status");
+            const equipped = slots.reduce((n, slot) => n + Number(!!slot.strat), 0);
+            if (live) {
+                status.textContent = mdl3StatusText(equipped);
+                status.dataset.state = mdl3State.status;
+            }
+            const showBindings = live && document.getElementById('settings-modal').classList.contains('active');
+            document.getElementById('mdl3-bindings').hidden = !showBindings || !equipped;
+            document.getElementById('slot-count').textContent = slots.length ? (live ? String(equipped) : equipped + ' / ' + slots.length) : '';
+            document.getElementById('nav-mode-value').textContent = gameSettings.mdl3Sync ? 'MDL3' : (chosenMode ? 'OCR' : '—');
+            document.getElementById("btn-top-lib").disabled = live;
+            const visibleSlots = live && !showBindings ? [] : slots;
+            for (const [i, slot] of visibleSlots.entries()) {
+                const bindIndex = live ? slot.manualIndex : i;
                 const row = document.createElement('div');
                 
 
@@ -2150,17 +1834,34 @@
                 let btnClass = 'bind-btn';
                 let btnText = lang.clickToBind;
                 let subText = lang.unboundSub;
-                if (bindingTarget && bindingTarget.type === 'macro' && bindingTarget.index === i) {
+                if (bindingTarget && bindingTarget.type === 'macro' && bindingTarget.index === bindIndex) {
                     const pendingChord = normalizeHotkeyChord(bindingTarget.chordKeys || []);
                     btnClass += ' listening';
                     btnText = pendingChord ? `[ ${formatDisplayKey(pendingChord)} ]` : lang.waiting;
                     subText = lang.bindSub;
                 } else if (slot.hotkey) {
-                    btnClass += ' bound'; btnText = `[ ${formatDisplayKey(slot.hotkey)} ]`; subText = lang.boundSub;
+                    btnClass += ' bound'; btnText = formatDisplayKey(slot.hotkey); subText = lang.boundSub;
                 }
-                const bindBoxHtml = `<div class="row-bind-box"><button class="${escapeHtml(btnClass)}" onclick="startMacroBind(${i}, event)" oncontextmenu="clearMacroBind(${i}, event)">${escapeHtml(btnText)}<div class="bind-subtext">${escapeHtml(subText)}</div></button></div>`;
+                const bindBoxHtml = `<div class="row-bind-box"><button class="${escapeHtml(btnClass)}" onclick="startMacroBind(${bindIndex}, event)" oncontextmenu="clearMacroBind(${bindIndex}, event)" title="${escapeHtml(subText)}">${escapeHtml(btnText)}${bindingTarget?.type === 'macro' && bindingTarget.index === bindIndex ? '<small>Enter / Esc</small>' : ''}</button></div>`;
+                if (live) {
+                    if (!slot.strat) continue;
+                    const strat = slot.strat;
+                    row.ondragover = row.ondragenter = row.ondragleave = row.ondrop = null;
+                    row.className = "list-row";
+                    const name = escapeHtml(strat.name[currentLang] || strat.sourceName);
+                    const directions = strat.seq.map(k => '<img class="arrow-img" src="' + arrowSVGMap[k] + '">').join("");
+                    const label = strat.granted ? (currentLang === "zh" ? "任务配发" : "Granted") : (currentLang === "zh" ? "自选战备" : "Equipped");
+                    row.innerHTML = '<div class="row-icon-box"><img src="' + escapeHtml(safeImageSource(strat.icon)) + '"></div>'
+                        + '<div style="flex:1;min-width:0"><span title="' + escapeHtml(strat.sourceName) + '">' + name + '</span>'
+                        + '<small style="margin-left:8px">' + label + '</small><div class="row-arrows">'
+                        + (directions || (currentLang === "zh" ? "指令未识别" : "Unknown code")) + '</div></div>'
+                        + (Number.isInteger(bindIndex) && strat.seq.length ? bindBoxHtml : "");
+                    window.hd2UI?.decorate(row);
+                    container.appendChild(row);
+                    continue;
+                }
                 const dragLabel = escapeHtml(lang.dragHint || '');
-                const dragHandleHtml = `<div class="drag-handle" title="${dragLabel}" aria-label="${dragLabel}" role="button"></div>`;
+                const dragHandleHtml = `<div class="drag-handle" data-slot="${i + 1}" title="${dragLabel}" aria-label="${dragLabel}" role="button"></div>`;
 
                 if (slot.strat) {
                     row.className = 'list-row';
@@ -2169,78 +1870,66 @@
                     const lockIcon = slot.locked
                         ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>'
                         : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>';
-                    row.innerHTML = `${dragHandleHtml}<div class="row-icon-box"><img src="${iconSrc}"><button class="btn-remove" onclick="removeStratagem(${i})">✕</button><button class="btn-lock ${slot.locked ? 'locked' : ''}" onclick="toggleStratagemLock(${i}, event)">${lockIcon}</button></div><div class="row-arrows">${arrowsHtml}</div>${bindBoxHtml}`;
+                    row.innerHTML = `${dragHandleHtml}<div class="row-icon-box"><img src="${iconSrc}"><button class="btn-remove" aria-label="${currentLang === 'zh' ? '移除' : 'Remove'}" onclick="removeStratagem(${i})">×</button><button class="btn-lock ${slot.locked ? 'locked' : ''}" aria-pressed="${!!slot.locked}" aria-label="${currentLang === 'zh' ? '锁定槽位' : 'Lock slot'}" onclick="toggleStratagemLock(${i}, event)">${lockIcon}</button></div><div class="row-details"><strong>${escapeHtml(slot.strat.name?.[currentLang] || slot.strat.id)}</strong><div class="row-arrows">${arrowsHtml}</div></div>${bindBoxHtml}`;
                 } else {
                     row.className = 'list-row empty'; 
-                    row.innerHTML = `${dragHandleHtml}<div class="empty-click-area" onclick="openLibrary()">${lang.emptySlot}</div>${bindBoxHtml}`;
+                    row.innerHTML = `${dragHandleHtml}<button type="button" class="empty-click-area" onclick="openLibrary()">${lang.emptySlot}</button>${bindBoxHtml}`;
                 }
                 const dragHandle = row.querySelector('.drag-handle');
                 dragHandle.dataset.index = i;
                 dragHandle.onmousedown = window.handleDragMouseDown;
+                window.hd2UI?.decorate(row);
                 container.appendChild(row);
             }
+            if (!live) observeLoadoutRows();
             if (syncOverlay && window.electronAPI && window.electronAPI.updateOverlay) {
-                window.electronAPI.updateOverlay(activeLoadout);
+                window.electronAPI.updateOverlay(slots);
                 window.electronAPI.updateSelection(overlaySelectedIndex);
             }
         }
 
+        function markWorkspace(page) {
+            for (const [id, name] of [['nav-loadout','loadout'], ['btn-top-lib','library'], ['btn-top-settings','settings']]) {
+                const button = document.getElementById(id);
+                if (page === name) button.setAttribute('aria-current','page');
+                else button.removeAttribute('aria-current');
+            }
+        }
+
+        window.navigateWorkspace = page => {
+            if (document.getElementById('settings-modal').classList.contains('active')) {
+                if (page === 'settings') return;
+                saveSettings();
+            } else closeModals();
+            if (page === 'library') openLibrary();
+            else if (page === 'settings') openSettings();
+        };
+
         window.openLibrary = () => {
+            if (gameSettings.mdl3Sync) return;
+            markWorkspace('library');
             document.getElementById('library-modal').classList.add('active');
             document.getElementById('lib-search-input').value = '';
             document.getElementById('lib-search-hint').style.display = 'none';
             renderLibrary();
         }
 
+        window.openMdl3Folder = async () => {
+            try {
+                await window.electronAPI.openMdl3Folder();
+            } catch {
+                showInlineStatus(currentLang === 'zh' ? '无法打开模组文件夹，请检查安装目录中的 MDL3 文件夹。' : 'Could not open the mod folder. Check the MDL3 folder in your installation.', true);
+            }
+        };
+
         window.openSponsorModal = () => {
             document.getElementById('sponsor-modal').classList.add('active');
-            document.getElementById('btn-sponsor-go').focus();
+            document.getElementById('btn-sponsor-close').focus();
         }
 
         window.closeSponsorModal = () => {
             document.getElementById('sponsor-modal').classList.remove('active');
-            document.getElementById('btn-title-sponsor').focus();
-        }
-
-        function updateUpdateModalText() {
-            if (!pendingUpdateInfo) return;
-            const lang = i18n[currentLang];
-            document.getElementById('txt-update-title').textContent = lang.updateTitle;
-            const message = lang.updateMessage
-                .replace('{current}', pendingUpdateInfo.currentVersion)
-                .replace('{latest}', pendingUpdateInfo.version);
-            const messageElement = document.getElementById('txt-update-msg');
-            messageElement.textContent = message;
-            document.getElementById('btn-update-download').textContent = lang.updateDownload;
-            document.getElementById('btn-update-later').textContent = lang.updateLater;
-        }
-
-        async function checkForStartupUpdate() {
-            if (!window.electronAPI || typeof window.electronAPI.checkForUpdates !== 'function') return;
-            try {
-                const update = await window.electronAPI.checkForUpdates();
-                if (!update || typeof update.currentVersion !== 'string' || typeof update.version !== 'string') return;
-                pendingUpdateInfo = update;
-                updateUpdateModalText();
-                document.getElementById('update-modal').classList.add('active');
-                document.getElementById('btn-update-download').focus();
-            } catch (error) {
-                console.debug('Update check skipped:', error);
-            }
-        }
-
-        window.closeUpdateModal = () => {
-            pendingUpdateInfo = null;
-            document.getElementById('update-modal').classList.remove('active');
-        }
-
-        window.goToUpdateDownload = async () => {
-            try {
-                await window.electronAPI.openReleaseDownload();
-                window.closeUpdateModal();
-            } catch (error) {
-                showInlineStatus(`${i18n[currentLang].msgUpdateOpenFailed}: ${error}`, true);
-            }
+            document.getElementById('btn-settings-sponsor').focus();
         }
 
         function updateCatalogModalText() {
@@ -2293,7 +1982,7 @@
             const lang = i18n[currentLang];
             document.getElementById('txt-star-title').textContent = lang.starTitle;
             document.getElementById('txt-star-msg').textContent = lang.starMessage.replace('{count}', pendingStarReminderCount || 0);
-            document.getElementById('btn-star-github').textContent = lang.sponsorGo;
+            document.getElementById('btn-star-github').textContent = lang.starGo;
             document.getElementById('btn-star-dismiss').textContent = lang.starDismiss;
         }
 
@@ -2311,8 +2000,7 @@
             // Only show the optional reminder after their dialogs are handled.
             const [usage] = await Promise.allSettled([
                 window.electronAPI.takeStartupStarReminder(),
-                checkForStratagemCatalogUpdate(),
-                checkForStartupUpdate()
+                checkForStratagemCatalogUpdate()
             ]);
             if (usage.status !== 'fulfilled' || ![10, 20, 50].includes(usage.value)) return;
             pendingStarReminderCount = usage.value;
@@ -2334,7 +2022,7 @@
             starReminderObserver?.disconnect();
             starReminderObserver = null;
             document.getElementById('star-reminder-modal').classList.remove('active');
-            document.getElementById('btn-title-sponsor').focus();
+            document.getElementById(gameSettings.mdl3Sync ? 'btn-top-overlay' : 'nav-loadout').focus();
         }
 
         window.goToStarRepository = async () => {
@@ -2406,6 +2094,7 @@
                 const header = document.createElement('div');
                 header.className = 'lib-cat-header';
                 header.textContent = title;
+                window.hd2UI?.decorate(header);
                 container.appendChild(header);
             }
             const grid = document.createElement('div');
@@ -2468,6 +2157,12 @@
             const lang = i18n[currentLang];
             const card = document.createElement('div');
             card.className = `lib-card ${isSelected ? 'selected' : ''}`;
+            card.tabIndex = 0;
+            card.setAttribute('role', 'button');
+            card.setAttribute('aria-pressed', String(isSelected));
+            card.onkeydown = event => {
+                if (event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); card.click(); }
+            };
             card.title = isFavorite ? lang.favoriteRemove : lang.favoriteAdd;
             card.onclick = () => { toggleStratagem(strat.id); };
             card.oncontextmenu = (e) => { e.preventDefault(); toggleFavoriteStratagem(strat.id); };
@@ -2486,6 +2181,7 @@
                 deleteButton.oncontextmenu = (event) => { event.preventDefault(); event.stopPropagation(); };
                 card.appendChild(deleteButton);
             }
+            window.hd2UI?.decorate(card);
             return card;
         }
 
@@ -2507,8 +2203,13 @@
         }
 
         window.closeModals = () => {
+            markWorkspace('loadout');
             document.querySelectorAll('.modal-overlay').forEach(el => el.classList.remove('active'));
             cancelBinding();
+            if (gameSettings.mdl3Sync) {
+                document.getElementById('mdl3-binding-rows').replaceChildren();
+                document.getElementById('btn-top-settings').focus();
+            }
         }
 
         window.removeStratagem = (index) => { activeLoadout[index].strat = null; activeLoadout[index].locked = false; if (bindingTarget && bindingTarget.type === 'macro' && bindingTarget.index === index) cancelBinding(); commitLoadoutChange(); }
@@ -2521,27 +2222,37 @@
             commitLoadoutChange();
         }
 
-        window.openSettings = () => { document.getElementById('settings-modal').classList.add('active'); updateSettingsUI(); }
+        window.openSettings = () => {
+            markWorkspace('settings');
+            loadSettingsFields();
+            document.getElementById('settings-modal').classList.add('active');
+            if (gameSettings.mdl3Sync) {
+                renderMainList();
+                document.getElementById('btn-set-done').focus({preventScroll:true});
+            }
+            document.querySelector('#settings-modal .settings-content').scrollTop = 0;
+            updateSettingsUI();
+        }
 
-        window.setOverlayStyle = (mode) => { gameSettings.ovStyle = mode; updateSettingsUI(); }
+        window.setOverlayStyle = (mode) => {
+            if (mode !== 'text' && mode !== 'svg') return;
+            gameSettings.ovStyle = mode;
+            selectSetting('style-text', mode === 'text');
+            selectSetting('style-svg', mode === 'svg');
+        };
         window.setMenuMode = (mode) => { gameSettings.menuMode = mode; updateSettingsUI(); }
         window.setDirectionOnly = (enabled) => { gameSettings.directionOnly = !!enabled; updateSettingsUI(); }
         window.setToastEnabled = (enabled) => { gameSettings.showToasts = !!enabled; updateSettingsUI(); }
         window.setAutoOpenOverlay = (enabled) => { gameSettings.autoOpenOverlay = enabled === true; updateSettingsUI(); }
+        window.setStartupMode = mode => {
+            if (mode === gameSettings.startupMode) return;
+            gameSettings.startupMode = window.hd2RuntimeMode.normalizeStartupMode(mode);
+            updateSettingsUI();
+            saveDataToLocal('settings.json', gameSettings, 'hd2_macro_settings');
+        };
         window.setAutoLockOverlay = (enabled) => { gameSettings.autoLockOverlay = enabled === true; updateSettingsUI(); }
 
-        function updateSettingsUI() {
-            document.getElementById('btn-set-menuKey').textContent = formatDisplayKey(gameSettings.menuKey);
-            document.getElementById('btn-set-upKey').textContent = formatDisplayKey(gameSettings.upKey);
-            document.getElementById('btn-set-downKey').textContent = formatDisplayKey(gameSettings.downKey);
-            document.getElementById('btn-set-leftKey').textContent = formatDisplayKey(gameSettings.leftKey);
-            document.getElementById('btn-set-rightKey').textContent = formatDisplayKey(gameSettings.rightKey);
-            
-            document.getElementById('mode-hold').className = `toggle-option ${gameSettings.menuMode === 'hold' ? 'active' : ''}`;
-            document.getElementById('mode-toggle').className = `toggle-option ${gameSettings.menuMode === 'toggle' ? 'active' : ''}`;
-            document.getElementById('direction-only-on').className = `toggle-option ${gameSettings.directionOnly ? 'active' : ''}`;
-            document.getElementById('direction-only-off').className = `toggle-option ${gameSettings.directionOnly ? '' : 'active'}`;
-            
+        function loadSettingsFields() {
             document.getElementById('input-set-menuDelay').value = gameSettings.menuOpenDelay || 100;
             document.getElementById('input-set-pressDelay').value = gameSettings.pressDelay || 10;
             document.getElementById('input-set-intervalDelay').value = gameSettings.intervalDelay || 10;
@@ -2551,23 +2262,66 @@
             document.getElementById('opacity-val').innerText = gameSettings.ovOpacity + '%';
             document.getElementById('input-set-w').value = gameSettings.ovWidth;
             document.getElementById('input-set-h').value = gameSettings.ovHeight;
-            
-            document.getElementById('style-text').className = `toggle-option ${gameSettings.ovStyle === 'text' ? 'active' : ''}`;
-            document.getElementById('style-svg').className = `toggle-option ${gameSettings.ovStyle === 'svg' ? 'active' : ''}`;
-            const autoOpenOverlay = gameSettings.autoOpenOverlay === true;
-            document.getElementById('auto-open-overlay-on').className = `toggle-option ${autoOpenOverlay ? 'active' : ''}`;
-            document.getElementById('auto-open-overlay-off').className = `toggle-option ${autoOpenOverlay ? '' : 'active'}`;
-            const autoLockOverlay = gameSettings.autoLockOverlay === true;
-            document.getElementById('auto-lock-overlay-on').className = `toggle-option ${autoLockOverlay ? 'active' : ''}`;
-            document.getElementById('auto-lock-overlay-off').className = `toggle-option ${autoLockOverlay ? '' : 'active'}`;
+        }
 
-            document.getElementById('btn-set-ovUp').textContent = formatDisplayKey(gameSettings.ovUp) || '';
-            document.getElementById('btn-set-ovDown').textContent = formatDisplayKey(gameSettings.ovDown) || '';
-            document.getElementById('btn-set-ovExec').textContent = formatDisplayKey(gameSettings.ovExec) || '';
-            document.getElementById('btn-set-ocrHotkey').textContent = formatDisplayKey(gameSettings.ocrHotkey) || '';
+        function selectSetting(id, selected) {
+            const control = document.getElementById(id);
+            control.classList.toggle('active', selected);
+            control.setAttribute('aria-pressed', String(selected));
+            control.setAttribute('data-is-pressed', String(selected));
+        }
+
+        function updatePauseControls() {
+            const zh = currentLang === 'zh';
+            const status = document.getElementById('shortcut-pause-status');
+            status.textContent = zh ? '快捷键已暂停' : 'Shortcuts paused';
+            status.hidden = !shortcutPause.paused;
+            if (bindingTarget?.key !== 'pauseHotkey') {
+                document.getElementById('btn-set-pauseHotkey').textContent = formatDisplayKey(gameSettings.pauseHotkey) || (zh ? '未绑定' : 'Unbound');
+            }
+        }
+
+        function applyShortcutPause(state, notify = false) {
+            if (typeof state?.paused !== 'boolean' || !Number.isSafeInteger(state.revision) || state.revision < shortcutPause.revision) return;
+            const changed = state.paused !== shortcutPause.paused;
+            shortcutPause = state;
+            updatePauseControls();
+            if (notify && changed) {
+                const zh = currentLang === 'zh';
+                showToast(state.paused ? (zh ? '快捷键已暂停' : 'Shortcuts paused') : (zh ? '快捷键已恢复' : 'Shortcuts resumed'));
+            }
+        }
+
+        function updateSettingsUI() {
+            updatePauseControls();
+            for (const mode of ['mdl3', 'ocr', 'ask']) selectSetting('startup-' + mode, gameSettings.startupMode === mode);
+            document.getElementById('btn-set-menuKey').textContent = formatDisplayKey(gameSettings.menuKey);
+            document.getElementById('btn-set-upKey').textContent = formatDisplayKey(gameSettings.upKey);
+            document.getElementById('btn-set-downKey').textContent = formatDisplayKey(gameSettings.downKey);
+            document.getElementById('btn-set-leftKey').textContent = formatDisplayKey(gameSettings.leftKey);
+            document.getElementById('btn-set-rightKey').textContent = formatDisplayKey(gameSettings.rightKey);
+            
+            selectSetting('mode-hold', gameSettings.menuMode === 'hold');
+            selectSetting('mode-toggle', gameSettings.menuMode === 'toggle');
+            selectSetting('direction-only-on', gameSettings.directionOnly);
+            selectSetting('direction-only-off', !gameSettings.directionOnly);
+
+            selectSetting('style-text', gameSettings.ovStyle === 'text');
+            selectSetting('style-svg', gameSettings.ovStyle === 'svg');
+            const autoOpenOverlay = gameSettings.autoOpenOverlay === true;
+            selectSetting('auto-open-overlay-on', autoOpenOverlay);
+            selectSetting('auto-open-overlay-off', !autoOpenOverlay);
+            const autoLockOverlay = gameSettings.autoLockOverlay === true;
+            selectSetting('auto-lock-overlay-on', autoLockOverlay);
+            selectSetting('auto-lock-overlay-off', !autoLockOverlay);
+
+            document.getElementById('btn-set-ovUp').textContent = formatDisplayKey(gameSettings.ovUp) || '—';
+            document.getElementById('btn-set-ovDown').textContent = formatDisplayKey(gameSettings.ovDown) || '—';
+            document.getElementById('btn-set-ovExec').textContent = formatDisplayKey(gameSettings.ovExec) || '—';
+            document.getElementById('btn-set-ocrHotkey').textContent = formatDisplayKey(gameSettings.ocrHotkey) || '—';
             renderOcrDisplayOptions();
-            document.getElementById('toast-on').className = `toggle-option ${gameSettings.showToasts ? 'active' : ''}`;
-            document.getElementById('toast-off').className = `toggle-option ${gameSettings.showToasts ? '' : 'active'}`;
+            selectSetting('toast-on', gameSettings.showToasts);
+            selectSetting('toast-off', !gameSettings.showToasts);
             const ocrStatus = document.getElementById('txt-ocr-region-status');
             if (gameSettings.ocrRegion) {
                 ocrStatus.textContent = i18n[currentLang].ocrRegionSet
@@ -2668,6 +2422,11 @@
             });
         }
 
+        function normalizeHudPosition(value, fallback) {
+            const n = Number(value);
+            return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : fallback;
+        }
+
         window.saveSettings = () => {
             const previousSlotCount = maxSlots;
             let md = parseInt(document.getElementById('input-set-menuDelay').value);
@@ -2696,7 +2455,7 @@
             
             if(window.electronAPI && window.electronAPI.resizeOverlay) {
                 window.electronAPI.resizeOverlay(gameSettings.ovWidth, gameSettings.ovHeight);
-                window.electronAPI.updateOverlaySettings({ opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle });
+                window.electronAPI.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y });
             }
             if (previousSlotCount !== maxSlots) {
                 commitLoadoutChange();
@@ -2810,6 +2569,10 @@
             const input = normalizeGlobalInputEvent(inputValue);
             if (!input) return false;
             const keyStr = input.key;
+            if (bindingTarget.key === 'pauseHotkey' && !normalizePauseHotkey(keyStr)) {
+                showInlineStatus(currentLang === 'zh' ? '请选择非字母、非数字键，例如 Enter 或 F9。' : 'Choose a non-letter, non-digit key such as Enter or F9.', true);
+                return true;
+            }
             if (keyStr === 'Escape') {
                 settleBindingTransition(() => cancelBinding());
                 return true;
@@ -2846,6 +2609,15 @@
         function saveInput(keyStr) {
             if (!bindingTarget) return;
             const lang = i18n[currentLang];
+            const conflictsWithPause = bindingTarget.key === 'pauseHotkey'
+                ? pauseBindingInUse(keyStr)
+                : (bindingTarget.type === 'macro' || ['ocrHotkey', 'ovUp', 'ovDown', 'ovExec'].includes(bindingTarget.key))
+                    && keyStr.split('+').includes(gameSettings.pauseHotkey);
+            if (conflictsWithPause) {
+                showInlineStatus(currentLang === 'zh' ? '该键已用于其他快捷键，请选择另一个键。' : 'This key is already used by another shortcut. Choose a different key.', true);
+                cancelBinding();
+                return;
+            }
             let loadoutChanged = false;
             if (bindingTarget.type === 'macro') {
                 const hotkey = normalizeHotkeyChord(keyStr);
@@ -3068,7 +2840,7 @@
         }
 
         async function executeMacroByItem(item, itemIndex) {
-            if (isMacroRunning || !item || !item.strat) return;
+            if (isMacroRunning || !item || !item.strat || !item.strat.seq.length) return;
             isMacroRunning = true;
 
             overlaySelectedIndex = itemIndex;
@@ -3083,15 +2855,16 @@
                     await window.electronAPI.sendMacro(payload);
                 }
             } catch (error) {
-                showToast(i18n[currentLang].msgMacroFailed.replace('{error}', String(error)), true);
+                if (String(error) !== 'Macro was cancelled' && String(error) !== 'Shortcuts are paused') showToast(i18n[currentLang].msgMacroFailed.replace('{error}', String(error)), true);
             } finally {
+                if (gameSettings.mdl3Sync) window.electronAPI?.highlightOverlay({ index: -1, duration: 0 }).catch(() => {});
                 isMacroRunning = false;
             }
         }
 
         async function runOcrAutoEquip() {
             const lang = i18n[currentLang];
-            if (isOcrRunning) return;
+            if (isOcrRunning || gameSettings.mdl3Sync) return;
             if (!gameSettings.ocrRegion) {
                 showToast(lang.msgOcrNoRegion, true);
                 return;
@@ -3105,6 +2878,7 @@
             showToast(lang.msgOcrRunning);
             try {
                 const result = await window.electronAPI.recognizeOcrRegion(gameSettings.ocrRegion);
+                if (gameSettings.mdl3Sync) return;
                 if (!result || !result.ok) {
                     throw new Error((result && result.error) || 'unknown');
                 }
@@ -3144,11 +2918,12 @@
         }
 
         if (window.electronAPI) {
+            window.electronAPI.onShortcutPauseChanged?.(state => applyShortcutPause(state, true));
             if (window.electronAPI.onGlobalKeyDown) window.electronAPI.onGlobalKeyDown(handleGlobalKeyboardInput);
             if (window.electronAPI.onGlobalMouseDown) window.electronAPI.onGlobalMouseDown(handleGlobalInput);
             if (window.electronAPI.onGlobalWheel) window.electronAPI.onGlobalWheel(handleGlobalInput);
             if (window.electronAPI.onNativeShortcut) window.electronAPI.onNativeShortcut(({ action } = {}) => {
-                if (bindingTarget || bindingFilterTransition) return;
+                if (bindingTarget || bindingFilterTransition || shortcutPause.paused) return;
                 if (action === 'ocr') runOcrAutoEquip();
                 else if (action === 'overlay-exec') executeSelection();
                 else if (action === 'overlay-up') scrollOverlay(-1);
@@ -3165,14 +2940,15 @@
             });
             if (window.electronAPI.onNativeMacroFinished) window.electronAPI.onNativeMacroFinished((event = {}) => {
                 isMacroRunning = false;
-                if (event.error) {
+                if (gameSettings.mdl3Sync) window.electronAPI.highlightOverlay({ index: -1, duration: 0 }).catch(() => {});
+                if (event.error && event.error !== 'Macro was cancelled') {
                     showToast(i18n[currentLang].msgMacroFailed.replace('{error}', String(event.error)), true);
                 }
             });
         }
         
         function scrollOverlay(direction) {
-            const validItems = activeLoadout.filter(item => item.strat);
+            const validItems = currentTriggerLoadout().filter(item => item.strat);
             if (validItems.length === 0) return; 
             overlaySelectedIndex += direction;
             if (overlaySelectedIndex < 0) overlaySelectedIndex = validItems.length - 1;
@@ -3181,197 +2957,18 @@
         }
         
         function executeSelection() {
-            const validItems = activeLoadout.filter(item => item.strat);
+            const validItems = currentTriggerLoadout().filter(item => item.strat);
             if (validItems.length > 0 && overlaySelectedIndex >= 0) {
                 executeMacroByItem(validItems[overlaySelectedIndex], overlaySelectedIndex);
             }
         }
 
-        window.openPresets = () => { document.getElementById('presets-modal').classList.add('active'); renderPresets(); }
-        
-        window.renderPresets = () => {
-            const container = document.getElementById('preset-list-container'); container.innerHTML = ''; const lang = i18n[currentLang];
-            if (savedPresets.length === 0) { container.innerHTML = `<div style="text-align:center; color: var(--hd-text-secondary); padding: 40px; font-weight: 500;">暂无保存的预设 / NO PRESETS</div>`; return; }
-            savedPresets.forEach((preset, index) => {
-                const card = document.createElement('div'); card.className = 'preset-card';
-                const previewLoadout = restoreLoadout(preset.loadout, Array.isArray(preset.loadout) ? preset.loadout.length : maxSlots);
-                const iconsHtml = previewLoadout
-                    .filter(item => item.strat)
-                    .map(item => `<img class="preset-icon-mini" src="${escapeHtml(safeImageSource(item.strat.icon))}">`)
-                    .join('');
-                const presetName = escapeHtml(preset.name);
-                card.innerHTML = `<div class="preset-card-header"><div class="preset-name">${presetName}</div><div class="preset-actions"><button class="btn-square primary" onclick="loadPreset(${index})">${lang.btnLoad}</button><button class="btn-square" onclick="updatePreset(${index})">${lang.btnUpdate}</button><button class="btn-square" onclick="renamePreset(${index})">${lang.btnRename}</button><button class="btn-square" onclick="exportPreset(${index})">${lang.btnExport}</button><button class="btn-square btn-danger" onclick="confirmDeletePreset(${index})">${lang.btnDel}</button></div></div><div class="preset-icons-preview">${iconsHtml}</div>`;
-                container.appendChild(card);
-            });
-        }
-
-        window.saveCurrentPreset = () => {
-            const input = document.getElementById('preset-name-input'); const name = input.value.trim(); const lang = i18n[currentLang];
-            if (!name || name.length > MAX_PRESET_NAME_LENGTH) { showToast(lang.msgEnterName, true); return; }
-            if (!activeLoadout.some(item => item.strat)) { showToast(lang.msgEmptyLoadout, true); return; }
-            
-            if (savedPresets.some(preset => preset.name === name)) {
-                showToast(lang.msgPresetExists, true); 
-                return;
-            }
-
-            savedPresets.push({ name: name, loadout: compactLoadout() });
-            try {
-                saveDataToLocal('presets.json', savedPresets, 'hd2_macro_presets');
-                input.value = ''; showToast(lang.msgPreSaved); renderPresets();
-            } catch(e) {
-                savedPresets.pop();
-                showToast("容量受限/保存失败: " + e.message, true);
-            }
-        }
-
-        window.updatePreset = (index) => {
-            const lang = i18n[currentLang];
-            if (!activeLoadout.some(item => item.strat)) { 
-                showToast(lang.msgEmptyLoadout, true); 
-                return; 
-            }
-            pendingDelete = { type: 'updatePreset', payload: index }; 
-            document.getElementById('txt-confirm-msg').textContent = lang.msgConfirmUpdate; 
-            document.getElementById('confirm-modal').classList.add('active');
-        }
-
-        let pendingRenameIndex = null;
-        window.renamePreset = (index) => {
-            pendingRenameIndex = index;
-            document.getElementById('rename-modal').classList.add('active');
-            const input = document.getElementById('rename-input');
-            input.value = savedPresets[index].name;
-            setTimeout(() => { input.focus(); input.select(); }, 100);
-        }
-        window.closeRenameModal = () => {
-            pendingRenameIndex = null;
-            document.getElementById('rename-modal').classList.remove('active');
-        }
-        window.executeRename = () => {
-            if (pendingRenameIndex === null) return;
-            const newName = document.getElementById('rename-input').value.trim();
-            const lang = i18n[currentLang];
-            
-            if (!newName || newName.length > MAX_PRESET_NAME_LENGTH) { showToast(lang.msgEnterName, true); return; }
-            if (savedPresets.some((p, idx) => p.name === newName && idx !== pendingRenameIndex)) {
-                showToast(lang.msgPresetExists, true); return;
-            }
-            
-            savedPresets[pendingRenameIndex].name = newName;
-            saveDataToLocal('presets.json', savedPresets, 'hd2_macro_presets');
-            showToast(lang.msgPreRenamed);
-            renderPresets();
-            closeRenameModal();
-        }
-
-        document.getElementById('rename-input').addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') window.executeRename();
-            if (e.key === 'Escape') window.closeRenameModal();
-        });
-
-        window.loadPreset = (index) => { 
-            activeLoadout = restoreLoadout(savedPresets[index].loadout, maxSlots);
-            overlaySelectedIndex = 0; 
-            commitLoadoutChange();
-            showToast(i18n[currentLang].msgPreLoaded); 
-            closeModals(); 
-        }
-
-        window.exportPreset = (index) => {
-            const preset = savedPresets[index];
-            const restoredLoadout = restoreLoadout(preset.loadout, Array.isArray(preset.loadout) ? preset.loadout.length : maxSlots);
-            const exportLoadout = compactLoadout(restoredLoadout).map(item => ({
-                s: item.stratId,
-                h: item.hotkey,
-                l: !!item.locked
-            }));
-            const dataObj = { n: preset.name, l: exportLoadout };
-            const base64Code = btoa(encodeURIComponent(JSON.stringify(dataObj)));
-            const lang = i18n[currentLang];
-            const shareText = lang.sharePrefix.replace('{code}', base64Code);
-            
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(shareText).then(() => {
-                    showToast(lang.msgExported);
-                }).catch(err => fallbackCopy(shareText, lang));
-            } else {
-                fallbackCopy(shareText, lang);
-            }
-        }
-
-        function fallbackCopy(text, lang) {
-            const textArea = document.createElement("textarea");
-            textArea.value = text;
-            textArea.style.position = "fixed"; textArea.style.left = "-999999px";
-            document.body.appendChild(textArea);
-            textArea.focus(); textArea.select();
-            try {
-                document.execCommand('copy');
-                showToast(lang.msgExported);
-            } catch (err) {
-                showToast("复制失败 / Copy Failed", true);
-            }
-            textArea.remove();
-        }
-
-        window.openImportModal = () => {
-            document.getElementById('import-modal').classList.add('active');
-            document.getElementById('import-code-input').value = '';
-        }
-
-        window.closeImportModal = () => {
-            document.getElementById('import-modal').classList.remove('active');
-        }
-
-        window.executeImport = () => {
-            const input = document.getElementById('import-code-input').value.trim();
-            const lang = i18n[currentLang];
-            if (!input) return;
-            
-            const match = input.match(/[\(（]([A-Za-z0-9+/=]+)[)）]/);
-            const code = match ? match[1] : input; 
-            
-            try {
-                if (code.length > 64000) throw new Error("Import code is too large");
-                const jsonStr = decodeURIComponent(atob(code));
-                const dataObj = JSON.parse(jsonStr);
-                const importedPreset = normalizeImportedPreset(dataObj);
-
-                if (importedPreset) {
-                    let finalName = importedPreset.name;
-                    let counter = 1;
-                    while(savedPresets.some(p => p.name === finalName)) {
-                        const suffix = ` (${counter})`;
-                        finalName = `${importedPreset.name.slice(0, MAX_PRESET_NAME_LENGTH - suffix.length)}${suffix}`;
-                        counter++;
-                    }
-                    
-                    savedPresets.push({ name: finalName, loadout: importedPreset.loadout });
-                    saveDataToLocal('presets.json', savedPresets, 'hd2_macro_presets');
-                    
-                    showToast(lang.msgImportSuccess);
-                    renderPresets();
-                    closeImportModal();
-                } else {
-                    throw new Error("Invalid structure");
-                }
-            } catch (e) {
-                showToast(lang.msgImportFailed, true);
-            }
-        }
-
         let pendingDelete = { type: null, payload: null };
-        window.confirmDeletePreset = (index) => { pendingDelete = { type: 'preset', payload: index }; document.getElementById('txt-confirm-msg').textContent = i18n[currentLang].msgConfirmDel; document.getElementById('confirm-modal').classList.add('active'); }
         window.confirmDeleteCustom = (id) => { pendingDelete = { type: 'custom', payload: id }; document.getElementById('txt-confirm-msg').textContent = i18n[currentLang].msgConfirmDelCustom; document.getElementById('confirm-modal').classList.add('active'); }
         window.closeConfirmModal = () => { pendingDelete = { type: null, payload: null }; document.getElementById('confirm-modal').classList.remove('active'); }
         
         window.executeDelete = () => {
-            if (pendingDelete.type === 'preset') {
-                savedPresets.splice(pendingDelete.payload, 1); 
-                saveDataToLocal('presets.json', savedPresets, 'hd2_macro_presets');
-                renderPresets();
-            } else if (pendingDelete.type === 'custom') {
+            if (pendingDelete.type === 'custom') {
                 const idToRemove = pendingDelete.payload;
                 customStratagems = customStratagems.filter(s => s.id !== idToRemove); 
                 saveDataToLocal('custom_strats.json', customStratagems, 'hd2_custom_stratagems');
@@ -3388,12 +2985,6 @@
                 const keyword = document.getElementById('lib-search-input').value;
                 renderLibrary(keyword); 
                 commitLoadoutChange(); showToast(currentLang === 'zh' ? '已删除自定义战备' : 'Custom stratagem deleted');
-            } else if (pendingDelete.type === 'updatePreset') {
-                const idx = pendingDelete.payload;
-                savedPresets[idx].loadout = compactLoadout();
-                saveDataToLocal('presets.json', savedPresets, 'hd2_macro_presets');
-                showToast(i18n[currentLang].msgPreUpdated);
-                renderPresets();
             }
             closeConfirmModal();
         }
@@ -3403,6 +2994,10 @@
         window.closeAddStratModal = () => { document.getElementById('add-strat-modal').classList.remove('active'); }
         window.handleSvgUpload = (event) => {
             const file = event.target.files[0];
+            const preview = document.getElementById('add-strat-preview');
+            currentUploadBase64 = null;
+            preview.style.display = 'none';
+            preview.removeAttribute('src');
             if (!file) return;
             const allowedMimeTypes = new Set(['image/svg+xml', 'image/png', 'image/jpeg']);
             const allowedExtension = /\.(?:svg|png|jpe?g)$/i.test(file.name);
@@ -3414,6 +3009,7 @@
             }
             const reader = new FileReader();
             reader.onload = function(e) {
+                if (file !== event.target.files[0]) return;
                 const source = typeof e.target.result === 'string' ? e.target.result : '';
                 if (safeImageSource(source) !== source) {
                     currentUploadBase64 = null;
@@ -3421,11 +3017,12 @@
                     return;
                 }
                 currentUploadBase64 = source;
-                const preview = document.getElementById('add-strat-preview');
                 preview.src = currentUploadBase64;
                 preview.style.display = 'block';
             };
-            reader.onerror = () => showToast(currentLang === 'zh' ? '无法读取该图标文件' : 'Unable to read this icon file', true);
+            reader.onerror = () => {
+                if (file === event.target.files[0]) showToast(currentLang === 'zh' ? '无法读取该图标文件' : 'Unable to read this icon file', true);
+            };
             reader.readAsDataURL(file);
         }
         
@@ -3454,6 +3051,7 @@
             renderLibrary(keyword); 
         }
         
+        void window.hd2AppUpdate.check();
         initData().catch(error => {
             console.error('Failed to initialize the main UI:', error);
             updateI18n();
