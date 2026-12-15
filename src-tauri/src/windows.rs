@@ -5,15 +5,38 @@ use tauri::{
     WebviewWindow, WebviewWindowBuilder,
 };
 use windows::{
-    core::{w, PCWSTR},
+    core::{w, Owned, PCWSTR},
     Win32::{
-        Foundation::RECT,
+        Foundation::{HANDLE, RECT},
+        Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
         UI::{
             Shell::ShellExecuteW,
             WindowsAndMessaging::{GetWindowRect, SW_SHOWNORMAL},
         },
     },
 };
+
+/// Check the trigger's actual access token, including UAC-filtered accounts.
+pub(crate) fn process_is_elevated() -> windows::core::Result<bool> {
+    let mut token = Owned::<HANDLE>::default();
+    let mut elevation = TOKEN_ELEVATION::default();
+    let mut returned = 0;
+    // SAFETY: the current process pseudo-handle is valid. OpenProcessToken
+    // writes an owned query-only handle, closed on either return path.
+    // Both output buffers are writable for the duration of the query.
+    unsafe {
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut *token)?;
+        GetTokenInformation(
+            *token,
+            TokenElevation,
+            Some(std::ptr::from_mut(&mut elevation).cast()),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut returned,
+        )?;
+    }
+    Ok(elevation.TokenIsElevated != 0)
+}
 
 /// Open an application-owned folder or a fixed project URL with the Windows shell.
 pub fn open_in_shell(target: &OsStr) -> Result<(), String> {
@@ -180,8 +203,48 @@ pub fn minimize_main(app: &AppHandle) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+// Request reclamation only on the hidden main view. Do not suspend JS:
+// Data Hub, OCR and save/quit IPC must keep running in the tray.
+fn tray_memory_hint(window: &WebviewWindow, hidden: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows::core::Interface;
+    let _ = window.with_webview(move |view| {
+        // SAFETY: the COM calls run on WebView2's owner thread. Older
+        // runtimes may not expose this optional interface.
+        unsafe {
+            if let Ok(core) = view
+                .controller()
+                .CoreWebView2()
+                .and_then(|c| c.cast::<ICoreWebView2_19>())
+            {
+                let level = if hidden {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                } else {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                };
+                let _ = core.SetMemoryUsageTargetLevel(level);
+            }
+        }
+    });
+}
+
 pub fn hide_main(app: &AppHandle) -> Result<(), String> {
-    main_window(app)?.hide().map_err(|error| error.to_string())
+    let window = main_window(app)?;
+    window.hide().map_err(|error| error.to_string())?;
+    tray_memory_hint(&window, true);
+    Ok(())
+}
+
+pub fn show_main(app: &AppHandle) {
+    if let Ok(window) = main_window(app) {
+        tray_memory_hint(&window, false);
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
 }
 
 #[tauri::command]
@@ -471,6 +534,12 @@ fn main_window(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn can_query_the_current_process_token() {
+        let elevated = process_is_elevated().expect("query the Windows process token");
+        println!("Trigger process elevated = {elevated}");
+    }
 
     #[test]
     fn keeps_the_legacy_toast_height_rules() {

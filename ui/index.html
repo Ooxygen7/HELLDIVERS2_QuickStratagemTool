@@ -165,19 +165,37 @@
             </div>
             <div class="set-group">
                 <div class="set-title" id="txt-set-overlayCtrlTitle">OVERLAY CONTROLS / 悬浮窗控制</div>
-                <div class="set-row">
+                <div class="set-row mdl3-wheel-setting">
+                    <span id="wheel-mode-label">HUD 显示方式</span>
+                    <div class="toggle-box" role="group" aria-labelledby="wheel-mode-label">
+                        <button type="button" class="toggle-option" id="wheel-list" onclick="setWheelMode(false)">列表</button>
+                        <button type="button" class="toggle-option" id="wheel-radial" onclick="setWheelMode(true)">轮盘</button>
+                    </div>
+                </div>
+                <div class="set-row mdl3-wheel-setting wheel-key-row">
+                    <div class="set-label"><span id="wheel-key-label">按住呼出轮盘</span><span class="set-desc" id="wheel-key-hint">按住后用鼠标或手柄右摇杆选择，松开执行，回中取消。</span></div>
+                    <button type="button" class="set-btn" id="btn-set-radialHotkey" aria-labelledby="wheel-key-label btn-set-radialHotkey" onclick="startSettingBind('radialHotkey', event)" oncontextmenu="clearSettingBind('radialHotkey', event)">—</button>
+                </div>
+                <div class="set-row mdl3-wheel-setting wheel-key-row">
+                    <div class="set-label"><span id="wheel-input-label">轮盘输入</span><span class="set-desc" id="wheel-input-hint">移动时可持续奔跑。锁视角会暂停键盘移动。</span></div>
+                    <div class="toggle-box" role="group" aria-labelledby="wheel-input-label">
+                        <button type="button" class="toggle-option" id="wheel-movement" onclick="setWheelCameraLock(false)">允许移动</button>
+                        <button type="button" class="toggle-option" id="wheel-camera" onclick="setWheelCameraLock(true)">锁视角</button>
+                    </div>
+                </div>
+                <div class="set-row list-navigation-row">
                     <div class="set-label">
                         <span id="txt-set-ctrlUp">SCROLL UP / 向上选择</span>
                     </div>
                     <button class="set-btn" id="btn-set-ovUp" onclick="startSettingBind('ovUp', event)" oncontextmenu="clearSettingBind('ovUp', event)">WheelUp</button>
                 </div>
-                <div class="set-row">
+                <div class="set-row list-navigation-row">
                     <div class="set-label">
                         <span id="txt-set-ctrlDown">SCROLL DOWN / 向下选择</span>
                     </div>
                     <button class="set-btn" id="btn-set-ovDown" onclick="startSettingBind('ovDown', event)" oncontextmenu="clearSettingBind('ovDown', event)">WheelDown</button>
                 </div>
-                <div class="set-row">
+                <div class="set-row list-navigation-row">
                     <div class="set-label">
                         <span id="txt-set-ctrlExec">EXECUTE / 执行选定战备</span>
                     </div>
@@ -247,6 +265,7 @@
                 <div class="set-row">
                     <div class="set-label">
                         <span id="txt-set-menuKey">MENU KEY (DEFAULT CTRL)</span>
+                        <span class="set-desc" id="gamepad-hint"></span>
                     </div>
                     <button class="set-btn" id="btn-set-menuKey" onclick="startSettingBind('menuKey', event)">ControlLeft</button>
                 </div>
@@ -428,11 +447,24 @@
         </div>
     </div>
 
-    <dialog id="first-launch-dialog" aria-labelledby="first-launch-title" aria-describedby="first-launch-text">
+    <dialog class="startup-notice" id="first-launch-dialog" aria-labelledby="first-launch-title" aria-describedby="first-launch-text">
         <h2 id="first-launch-title">免费开源声明</h2>
         <p id="first-launch-text">本软件在Github免费开源，从未在任何平台售卖与收取费用，若你是通过购买获取的本软件，请凭此截图立刻申请退款并举报。</p>
         <p id="first-launch-error" role="alert"></p>
         <button id="first-launch-confirm" type="button" class="btn-square primary" disabled>确定（3 秒）</button>
+    </dialog>
+    <dialog class="startup-notice" id="elevation-dialog" aria-labelledby="elevation-title" aria-describedby="elevation-text">
+        <h2 id="elevation-title">未以管理员身份运行</h2>
+        <p id="elevation-text">游戏可能无法接收战备按键。请先退出程序，再右键点击触发器图标，选择“以管理员身份运行”。</p>
+        <div class="startup-actions">
+            <button type="button" id="elevation-exit" class="btn-square">退出程序</button>
+            <button type="button" id="elevation-continue" class="btn-square primary" autofocus>继续使用</button>
+        </div>
+    </dialog>
+    <dialog class="startup-notice" id="release-notes-dialog" aria-labelledby="release-notes-title" aria-describedby="release-notes-body">
+        <h2 id="release-notes-title"></h2>
+        <div id="release-notes-body" tabindex="0" dir="auto"></div>
+        <button type="button" id="release-notes-close" class="btn-square primary" autofocus>知道了</button>
     </dialog>
     <dialog id="runtime-mode-dialog" aria-labelledby="runtime-mode-title">
         <img class="mode-brand" src="./icon.png" width="38" height="38" alt=""><h2 id="runtime-mode-title"></h2>
@@ -462,7 +494,7 @@
                 btnOverlay: "悬浮窗", setOverlayTitle: "悬浮窗外观", setOverlayLabel: "窗口拖动",
                 btnUnlock: "解锁", appTitle: "绝地潜兵2 战备触发器", btnSettings: "设置", btnSponsor: "赞助", btnOpenLib: "战备库",
                 emptySlot: "添加战备", clickToBind: "绑定按键", waiting: "等待输入...",
-                unboundSub: "未绑定触发键", bindSub: "按下组合键，回车确认 (ESC取消)", boundSub: "右键点击清除绑定",
+                unboundSub: "未绑定触发键", bindSub: "键鼠按回车确认，手柄松开确认，Esc 取消", boundSub: "右键点击清除绑定",
                 libTitle: "战备配置档案库", btnDone: "完成", dragHint: "按住拖动排序 (不改变键位)",
                 libFavoriteHint: "右键收藏或取消 · 最爱置顶",
                 cat_favorites: "最爱", libSearchResults: "搜索结果", favoriteAdd: "右键收藏", favoriteRemove: "右键取消收藏", favoriteAdded: "已加入最爱", favoriteRemoved: "已取消收藏",
@@ -513,7 +545,7 @@
                 btnOverlay: "Overlay", setOverlayTitle: "Overlay appearance", setOverlayLabel: "Window dragging",
                 btnUnlock: "Unlock overlay", appTitle: "HD2 Trigger", btnSettings: "Settings", btnSponsor: "Sponsor", btnOpenLib: "Library",
                 emptySlot: "Add stratagem", clickToBind: "Bind key", waiting: "Waiting...",
-                unboundSub: "No hotkey bound", bindSub: "Press chord, enter to confirm (ESC cancel)", boundSub: "Right click to clear",
+                unboundSub: "No hotkey bound", bindSub: "Enter to confirm, release controller buttons to save, Esc to cancel", boundSub: "Right click to clear",
                 libTitle: "Stratagem library", btnDone: "Done", dragHint: "Hold and drag to reorder",
                 libFavoriteHint: "Right-click to pin a favorite",
                 cat_favorites: "Favorites", libSearchResults: "Search results", favoriteAdd: "Right-click to favorite", favoriteRemove: "Right-click to unfavorite", favoriteAdded: "Added to favorites", favoriteRemoved: "Removed from favorites",
@@ -596,6 +628,8 @@
             { id:'wpn_c4', grp:'support', name:{zh:'B/MD C4背包',en:'B/MD C4 Pack'}, aliases:['c4'],ocr:['C4背包'], seq:['S','D','W','W','D','W'] , icon: 'C4_Pack_Stratagem_Icon.svg'},
             { id:'wpn_bulletstorm', grp:'support', name:{zh:'MGX-42 子弹风暴',en:'MGX-42 Bullet Storm'}, aliases:['子弹风暴'],ocr:['子弹风暴'], seq:['S','A','S','D','W','A'] , icon: 'Bullet_Storm_Stratagem_Icon.svg'},
             { id:'wpn_meltagun', grp:'support', name:{zh:'40-K热熔枪',en:'40-KMeltagun'}, aliases:['热熔枪'], ocr:['热熔枪'], seq:['S','A','W','A','A','S'], icon: '40-K_Meltagun_Stratagem_Icon.svg'},
+            { id:'wpn_stone_burner', grp:'support', name:{zh:'BOM-30 石焚器',en:'BOM-30 Stone_Burner'}, aliases:['石焚器','Stone Burner','CarryableBombSting'], ocr:['石焚器'], seq:['S','D','W','S','S'], icon:'Stone_Burner_Stratagem_Icon_Background.svg'},
+            { id:'wpn_shield_piercer', grp:'support', name:{zh:'DI-2 破盾器',en:'DI-2_Shield_Piercer'}, aliases:['破盾器','Shield Piercer','Piercer_Rifle_Sting'], ocr:['破盾器'], seq:['S','W','A','D','S','W'], icon:'Shield_Piercer_Stratagem_Icon_Background.svg'},
 
             { id:'orb_precision', grp:'orbital', name:{zh:'轨道精准攻击',en:'Orbital Precision Strike'}, aliases:['精准'], ocr:['轨道精准攻击'],seq:['D','D','W'] , icon: 'Orbital_Precision_Strike_Stratagem_Icon.svg'},
             { id:'orb_gatling', grp:'orbital', name:{zh:'轨道加特林火力网',en:'Orbital Gatling Barrage'}, aliases:['轨道加特林'], ocr:['轨道加特林火力网'],seq:['D','S','A','W','W'] , icon: 'Orbital_Gatling_Barrage_Stratagem_Icon.svg'},
@@ -707,6 +741,7 @@
             autoOpenOverlay: false, autoLockOverlay: false,
             ovUp: 'WheelUp', ovDown: 'WheelDown', ovExec: 'MouseMiddle',
             pauseHotkey: '',
+            wheelMode: false, radialHotkey: '', radialLockCamera: false,
             ocrHotkey: 'F8', ocrRegion: null, ocrRegionCoordinateSpace: null, ocrDisplayId: null, showToasts: true,
             slotCount: DEFAULT_SLOT_COUNT,
             mdl3Sync: false, startupMode: 'ask',
@@ -727,7 +762,9 @@
             'PageUp', 'PageDown', 'Home', 'End', 'Insert', 'Delete', 'Minus', 'Equal',
             'BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Backquote', 'Backslash',
             'Comma', 'Period', 'Slash', 'ContextMenu',
-            'MouseMiddle', 'MouseSide1', 'MouseSide2', 'WheelUp', 'WheelDown'
+            'MouseMiddle', 'MouseSide1', 'MouseSide2', 'WheelUp', 'WheelDown',
+            'PadA', 'PadB', 'PadX', 'PadY', 'PadUp', 'PadDown', 'PadLeft', 'PadRight',
+            'PadLB', 'PadRB', 'PadLT', 'PadRT', 'PadLS', 'PadRS', 'PadStart', 'PadBack'
         ]);
 
         function canonicalGlobalKeyName(value) {
@@ -747,6 +784,20 @@
         function normalizePauseHotkey(value) {
             const key = canonicalGlobalKeyName(value);
             return key && !/^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9])$/.test(key) ? key : '';
+        }
+
+        const DIRECTION_KEYS = ['upKey', 'downKey', 'leftKey', 'rightKey'];
+        function isGamepadKey(key) {
+            return typeof key === 'string' && key.startsWith('Pad') && CANONICAL_GLOBAL_KEYS.has(key);
+        }
+
+        function heldPadConflict(settings) {
+            return !settings.directionOnly && settings.menuMode === 'hold' && isGamepadKey(settings.menuKey)
+                && DIRECTION_KEYS.some(key => settings[key] === settings.menuKey);
+        }
+
+        function wheelKeyAllowed(key) {
+            return typeof key === 'string' && !!key && !/^(?:Mouse|Wheel|Escape$|Meta|Alt|Shift|Control|F12$|NumpadEnter$)/.test(key) && !key.includes('+');
         }
 
         function pauseBindingInUse(key) {
@@ -824,36 +875,42 @@
         let pendingGlobalInputFilter = null;
         let globalInputFilterDrain = null;
 
-        function buildNativeShortcutConfig() {
+        function buildNativeShortcutConfig(slots = currentTriggerLoadout()) {
+            const listControls = isOverlayVisible && !(gameSettings.mdl3Sync && gameSettings.wheelMode);
             const macros = [];
             let overlayIndex = -1;
-            currentTriggerLoadout().forEach(item => {
+            slots.forEach(item => {
                 if (!item || !item.strat) return;
-                overlayIndex += 1;
-                if (!item.hotkey || !item.strat.seq.length) return;
+                if (!item.strat.hidden) overlayIndex += 1;
+                if (!item.hotkey || !item.strat.seq.length || ['cooldown','unavailable'].includes(item.strat.availability)) return;
                 macros.push({
                     hotkey: item.hotkey,
                     payload: buildMacroPayload(item),
-                    overlayIndex
+                    overlayIndex: item.strat.hidden ? -1 : overlayIndex
                 });
             });
             return {
                 macros,
+                radialLockCamera: gameSettings.radialLockCamera === true,
+                radialHotkey: gameSettings.mdl3Sync && gameSettings.wheelMode && isOverlayVisible ? gameSettings.radialHotkey || null : null,
+                radialSlots: gameSettings.mdl3Sync && gameSettings.wheelMode && isOverlayVisible && gameSettings.radialHotkey
+                    ? visibleHudSlots(slots).filter(slot => window.hd2Mdl3.canSelect(slot) && slot.strat.availability === "ready" && slot.strat.liveType)
+                        .map(slot => ({ liveType:slot.strat.liveType, payload:buildMacroPayload(slot) })) : [],
                 pauseHotkey: gameSettings.pauseHotkey || null,
                 ocrHotkey: gameSettings.mdl3Sync ? null : (gameSettings.ocrHotkey || null),
                 overlayVisible: isOverlayVisible,
-                overlayUp: isOverlayVisible ? (gameSettings.ovUp || null) : null,
-                overlayDown: isOverlayVisible ? (gameSettings.ovDown || null) : null,
-                overlayExec: isOverlayVisible ? (gameSettings.ovExec || null) : null
+                overlayUp: listControls ? (gameSettings.ovUp || null) : null,
+                overlayDown: listControls ? (gameSettings.ovDown || null) : null,
+                overlayExec: listControls ? (gameSettings.ovExec || null) : null
             };
         }
 
-        function syncGlobalInputFilter() {
+        function syncGlobalInputFilter(slots) {
             if (!window.electronAPI || !window.electronAPI.setGlobalInputFilter) {
                 return Promise.resolve();
             }
             pendingGlobalInputFilter = {
-                config: buildNativeShortcutConfig(),
+                config: buildNativeShortcutConfig(slots),
                 captureAll: Boolean(bindingTarget)
             };
             if (globalInputFilterDrain) return globalInputFilterDrain;
@@ -1038,8 +1095,11 @@
             clampOverlaySelection();
         }
 
-        function clampOverlaySelection() {
-            const validItems = currentTriggerLoadout().filter(item => item && item.strat);
+        function clampOverlaySelection(validItems = visibleHudSlots()) {
+            if (gameSettings.mdl3Sync) {
+                overlaySelectedIndex = window.hd2Mdl3.nextSelectable(validItems, Math.max(0, overlaySelectedIndex), 1);
+                return;
+            }
             if (validItems.length === 0) {
                 overlaySelectedIndex = 0;
                 return;
@@ -1355,6 +1415,7 @@
 
             renderMainList({ syncOverlay: false });
             await window.showFirstLaunchNotice(currentLang, finishUiStartup);
+            await window.showElevationReminder(currentLang, finishUiStartup);
             const runtimeMode = await window.hd2RuntimeMode.choose(currentLang, gameSettings.startupMode, finishUiStartup);
             chosenMode = runtimeMode;
             gameSettings.mdl3Sync = runtimeMode === 'mdl3';
@@ -1382,13 +1443,20 @@
                     settingsChanged = true;
                 }
             }
-            for (const key of ['ovUp', 'ovDown', 'ovExec', 'ocrHotkey']) {
+            gameSettings.wheelMode = gameSettings.wheelMode === true;
+            gameSettings.radialLockCamera = gameSettings.radialLockCamera === true;
+            if (!wheelKeyAllowed(gameSettings.radialHotkey)) gameSettings.radialHotkey = '';
+            for (const key of ['ovUp', 'ovDown', 'ovExec', 'ocrHotkey','radialHotkey']) {
                 if (!gameSettings[key]) continue;
                 const canonical = canonicalGlobalKeyName(gameSettings[key]) || '';
                 if (canonical !== gameSettings[key]) {
                     gameSettings[key] = canonical;
                     settingsChanged = true;
                 }
+            }
+            if (heldPadConflict(gameSettings)) {
+                gameSettings.menuKey = requiredInputDefaults.menuKey;
+                settingsChanged = true;
             }
             const pauseKey = normalizePauseHotkey(gameSettings.pauseHotkey);
             if (gameSettings.pauseHotkey !== pauseKey) {
@@ -1443,16 +1511,13 @@
             await syncGlobalInputFilter();
 
             if(window.electronAPI && window.electronAPI.updateOverlaySettings) {
-                window.electronAPI.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y });
+                window.electronAPI.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y, wheelMode: gameSettings.wheelMode === true });
             }
             
             updateI18n();
             renderMainList({ syncOverlay: true });
             finishUiStartup();
             if (gameSettings.mdl3Sync) void startMdl3Sync();
-            if (remoteCatalogVersion > gameSettings.catalogNoticeVersion) {
-                showCatalogUpdateModal(remoteCatalogVersion);
-            }
             void prepareStartupStarReminder();
             if (gameSettings.autoOpenOverlay === true) {
                 await window.handleToggleOverlay();
@@ -1467,8 +1532,8 @@
                 await syncGlobalInputFilter();
                 if (isOverlayVisible) {
                     await window.electronAPI.resizeOverlay(gameSettings.ovWidth, gameSettings.ovHeight);
-                    await window.electronAPI.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y });
-                    await window.electronAPI.updateOverlay(currentTriggerLoadout());
+                    await window.electronAPI.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y, wheelMode: gameSettings.wheelMode === true });
+                    await window.electronAPI.updateOverlay(gameSettings.mdl3Sync ? visibleHudSlots() : currentTriggerLoadout());
                     await window.electronAPI.updateSelection(overlaySelectedIndex);
                     if (gameSettings.autoLockOverlay === true) {
                         try {
@@ -1509,7 +1574,7 @@
         window.setLanguage = (language) => {
             if (language === currentLang || !['zh', 'en'].includes(language)) return;
             currentLang = language;
-            window.electronAPI?.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y });
+            window.electronAPI?.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y, wheelMode: gameSettings.wheelMode === true });
             gameSettings.language = currentLang;
             saveDataToLocal('settings.json', gameSettings, 'hd2_macro_settings');
             updateI18n(); renderMainList({ syncOverlay: true });
@@ -1611,6 +1676,14 @@
             document.getElementById('auto-lock-overlay-on').textContent = lang.autoLockOverlayOn;
             document.getElementById('auto-lock-overlay-off').textContent = lang.autoLockOverlayOff;
             document.getElementById('txt-set-overlayCtrlTitle').textContent = gameSettings.mdl3Sync ? (zh ? 'HUD 快捷键' : 'HUD shortcuts') : lang.ovCtrlTitle;
+            document.getElementById('wheel-mode-label').textContent = zh ? 'HUD 显示方式' : 'HUD layout';
+            document.getElementById('wheel-list').textContent = zh ? '列表' : 'List';
+            document.getElementById('wheel-radial').textContent = zh ? '轮盘' : 'Radial';
+            document.getElementById('wheel-input-label').textContent = zh ? '轮盘输入' : 'Wheel input';
+            document.getElementById('wheel-input-hint').textContent = zh ? '移动时可持续奔跑。锁视角会暂停键盘移动。' : 'Keep running while selecting. Camera lock pauses keyboard movement.';
+            document.getElementById('wheel-movement').textContent = zh ? '允许移动' : 'Allow movement';
+            document.getElementById('wheel-camera').textContent = zh ? '锁视角' : 'Lock camera';
+            document.getElementById('wheel-key-label').textContent = zh ? '按住呼出轮盘' : 'Hold to open wheel';
             document.getElementById('txt-set-ctrlUp').textContent = lang.ovCtrlUp;
             document.getElementById('txt-set-ctrlDown').textContent = lang.ovCtrlDown;
             document.getElementById('txt-set-ctrlExec').textContent = lang.ovCtrlExec;
@@ -1711,6 +1784,10 @@
         };
 
         function formatSingleDisplayKey(key) {
+            if (key.startsWith('Pad')) {
+                const direction = {PadUp: '↑', PadDown: '↓', PadLeft: '←', PadRight: '→'}[key];
+                return direction ? 'D' + direction : 'Pad ' + key.slice(3);
+            }
             return key.replace(/Key|Digit|Numpad/g, '')
                       .replace('ControlLeft', 'LCtrl')
                       .replace('ControlRight', 'RCtrl')
@@ -1737,10 +1814,20 @@
             return window.hd2Mdl3.slots(mdl3State.entries, stratagemDB, activeLoadout);
         }
 
-        function refreshMdl3View() {
-            clampOverlaySelection();
-            syncGlobalInputFilter();
-            renderMainList({ syncOverlay: true });
+        function visibleHudSlots(slots = currentTriggerLoadout()) {
+            return slots.filter(slot => slot?.strat && !slot.strat.hidden);
+        }
+
+        function refreshMdl3View(selectedId) {
+            // Share one mapping only for this synchronous refresh. Edits and later
+            // snapshots must always use the latest catalog and pinned shortcuts.
+            const slots = currentTriggerLoadout();
+            const visible = visibleHudSlots(slots);
+            const index = visible.findIndex(slot => slot.strat.id === selectedId);
+            if (index >= 0) overlaySelectedIndex = index;
+            clampOverlaySelection(visible);
+            syncGlobalInputFilter(slots);
+            renderMainList({ syncOverlay: true, slots });
         }
 
         async function startMdl3Sync() {
@@ -1752,8 +1839,9 @@
                     if (generation !== mdl3Generation) return;
                     if (raw !== previous) {
                         previous = raw;
+                        const selectedId = visibleHudSlots()[overlaySelectedIndex]?.strat.id;
                         mdl3State = window.hd2Mdl3.parse(raw);
-                        refreshMdl3View();
+                        refreshMdl3View(selectedId);
                     }
                 } catch {
                     if (generation !== mdl3Generation) return;
@@ -1806,7 +1894,7 @@
             const container = document.getElementById(live ? 'mdl3-binding-rows' : 'slot-rows');
             container.innerHTML = '';
             const lang = i18n[currentLang];
-            const slots = currentTriggerLoadout();
+            const slots = options.slots ?? currentTriggerLoadout();
             const status = document.getElementById("mdl3-status");
             const equipped = slots.reduce((n, slot) => n + Number(!!slot.strat), 0);
             if (live) {
@@ -1842,7 +1930,7 @@
                 } else if (slot.hotkey) {
                     btnClass += ' bound'; btnText = formatDisplayKey(slot.hotkey); subText = lang.boundSub;
                 }
-                const bindBoxHtml = `<div class="row-bind-box"><button class="${escapeHtml(btnClass)}" onclick="startMacroBind(${bindIndex}, event)" oncontextmenu="clearMacroBind(${bindIndex}, event)" title="${escapeHtml(subText)}">${escapeHtml(btnText)}${bindingTarget?.type === 'macro' && bindingTarget.index === bindIndex ? '<small>Enter / Esc</small>' : ''}</button></div>`;
+                const bindBoxHtml = `<div class="row-bind-box"><button class="${escapeHtml(btnClass)}" onclick="startMacroBind(${bindIndex}, event)" oncontextmenu="clearMacroBind(${bindIndex}, event)" title="${escapeHtml(subText)}">${escapeHtml(btnText)}${bindingTarget?.type === 'macro' && bindingTarget.index === bindIndex ? '<small>' + (bindingTarget.padPressed ? (currentLang === 'zh' ? '松开确认' : 'Release') : 'Enter / Esc') + '</small>' : ''}</button></div>`;
                 if (live) {
                     if (!slot.strat) continue;
                     const strat = slot.strat;
@@ -1883,7 +1971,7 @@
             }
             if (!live) observeLoadoutRows();
             if (syncOverlay && window.electronAPI && window.electronAPI.updateOverlay) {
-                window.electronAPI.updateOverlay(slots);
+                window.electronAPI.updateOverlay(live ? visibleHudSlots(slots) : slots);
                 window.electronAPI.updateSelection(overlaySelectedIndex);
             }
         }
@@ -1952,7 +2040,6 @@
                 const catalog = await window.electronAPI.checkStratagemCatalogUpdates();
                 if (!catalog) return;
                 await applyRemoteCatalog(catalog, true);
-                showCatalogUpdateModal(catalog.catalogVersion);
             } catch (error) {
                 console.debug('Catalog update skipped:', error);
             }
@@ -2000,8 +2087,12 @@
             // Only show the optional reminder after their dialogs are handled.
             const [usage] = await Promise.allSettled([
                 window.electronAPI.takeStartupStarReminder(),
-                checkForStratagemCatalogUpdate()
+                checkForStratagemCatalogUpdate(),
+                window.hd2AppUpdate.showReleaseNotes()
             ]);
+            if (remoteCatalogVersion > gameSettings.catalogNoticeVersion) {
+                showCatalogUpdateModal(remoteCatalogVersion);
+            }
             if (usage.status !== 'fulfilled' || ![10, 20, 50].includes(usage.value)) return;
             pendingStarReminderCount = usage.value;
             starReminderObserver = new MutationObserver(showPendingStarReminder);
@@ -2240,8 +2331,19 @@
             selectSetting('style-text', mode === 'text');
             selectSetting('style-svg', mode === 'svg');
         };
-        window.setMenuMode = (mode) => { gameSettings.menuMode = mode; updateSettingsUI(); }
-        window.setDirectionOnly = (enabled) => { gameSettings.directionOnly = !!enabled; updateSettingsUI(); }
+        window.setWheelCameraLock = enabled => { gameSettings.radialLockCamera = enabled === true; updateSettingsUI(); };
+        window.setWheelMode = enabled => {gameSettings.wheelMode = enabled === true; updateSettingsUI();};
+        function applyMenuSettings(changes) {
+            if (heldPadConflict({...gameSettings, ...changes})) {
+                showInlineStatus(currentLang === 'zh' ? '按住呼出时，手柄菜单键和方向键不能相同。'
+                    : 'Use a different button for the held menu and direction inputs.', true);
+                return;
+            }
+            Object.assign(gameSettings, changes);
+            updateSettingsUI();
+        }
+        window.setMenuMode = mode => applyMenuSettings({menuMode: mode});
+        window.setDirectionOnly = enabled => applyMenuSettings({directionOnly: !!enabled});
         window.setToastEnabled = (enabled) => { gameSettings.showToasts = !!enabled; updateSettingsUI(); }
         window.setAutoOpenOverlay = (enabled) => { gameSettings.autoOpenOverlay = enabled === true; updateSettingsUI(); }
         window.setStartupMode = mode => {
@@ -2294,6 +2396,23 @@
 
         function updateSettingsUI() {
             updatePauseControls();
+            document.body.classList.toggle('wheel-layout', gameSettings.mdl3Sync && gameSettings.wheelMode);
+            const padWheel = isGamepadKey(gameSettings.radialHotkey);
+            const zh = currentLang === 'zh';
+            document.getElementById('wheel-input-label').closest('.set-row').hidden = !!padWheel;
+            document.getElementById('wheel-key-hint').textContent = padWheel
+                ? (zh ? '右摇杆选择，松开执行，回中取消。手柄输入仍会传给游戏。' : 'Aim with the right stick. Release to use, center to cancel. The game also receives controller input.')
+                : (zh ? '可绑定键盘或手柄。按住选择，松开执行，回中取消。' : 'Bind a key or controller button. Hold to aim, release to use, center to cancel.');
+            const padOutput = (!gameSettings.directionOnly && isGamepadKey(gameSettings.menuKey))
+                || DIRECTION_KEYS.some(key => isGamepadKey(gameSettings[key]));
+            document.getElementById('gamepad-hint').textContent = padOutput
+                ? (zh ? '手柄输出需要 ViGEmBus。手柄方向键按压和间隔至少 35 ms。' : 'ViGEmBus required. Direction presses and gaps on the controller last at least 35 ms.')
+                : (zh ? '可直接按 XInput 手柄键绑定。仅手柄输出需要 ViGEmBus。' : 'Press an XInput button to bind. Only controller output needs ViGEmBus.');
+            selectSetting('wheel-movement',!gameSettings.radialLockCamera);
+            selectSetting('wheel-camera',gameSettings.radialLockCamera === true);
+            selectSetting('wheel-list',!gameSettings.wheelMode);
+            selectSetting('wheel-radial',!!gameSettings.wheelMode);
+            if(bindingTarget?.key!=='radialHotkey') document.getElementById('btn-set-radialHotkey').textContent = formatDisplayKey(gameSettings.radialHotkey) || '—';
             for (const mode of ['mdl3', 'ocr', 'ask']) selectSetting('startup-' + mode, gameSettings.startupMode === mode);
             document.getElementById('btn-set-menuKey').textContent = formatDisplayKey(gameSettings.menuKey);
             document.getElementById('btn-set-upKey').textContent = formatDisplayKey(gameSettings.upKey);
@@ -2455,7 +2574,7 @@
             
             if(window.electronAPI && window.electronAPI.resizeOverlay) {
                 window.electronAPI.resizeOverlay(gameSettings.ovWidth, gameSettings.ovHeight);
-                window.electronAPI.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y });
+                window.electronAPI.updateOverlaySettings({ language: currentLang, opacity: gameSettings.ovOpacity, style: gameSettings.ovStyle, mdl3X: gameSettings.mdl3X, mdl3Y: gameSettings.mdl3Y, wheelMode: gameSettings.wheelMode === true });
             }
             if (previousSlotCount !== maxSlots) {
                 commitLoadoutChange();
@@ -2510,6 +2629,7 @@
             e.stopPropagation();
             if (e.repeat || !bindingTarget) return;
             const input = domBindingInputFromCode(e.code, bindingDomPressedKeys);
+            if (bindingTarget.padPressed) return; // native edge includes the controller state
             if (input) captureBindingInput(input);
         }
 
@@ -2585,6 +2705,8 @@
                 }
                 const chordKeys = bindingChordFromInput(input);
                 if (!chordKeys) {
+                    bindingTarget.chordKeys = [];
+                    renderMainList();
                     showToast(currentLang === 'zh' ? '组合键最多支持 8 个按键' : 'A chord can contain up to 8 keys.', true);
                     return true;
                 }
@@ -2609,6 +2731,13 @@
         function saveInput(keyStr) {
             if (!bindingTarget) return;
             const lang = i18n[currentLang];
+            const wheelConflict = bindingTarget.key === 'radialHotkey'
+                ? !wheelKeyAllowed(keyStr) || ['menuKey','upKey','downKey','leftKey','rightKey'].some(k => gameSettings[k] === keyStr) || pauseBindingInUse(keyStr) || gameSettings.pauseHotkey === keyStr
+                : gameSettings.radialHotkey && keyStr.split('+').includes(gameSettings.radialHotkey);
+            if (wheelConflict) {
+                showInlineStatus(currentLang === 'zh' ? '请选择未占用的键盘或手柄键。' : 'Choose a free keyboard or controller button.', true);
+                cancelBinding(); return;
+            }
             const conflictsWithPause = bindingTarget.key === 'pauseHotkey'
                 ? pauseBindingInUse(keyStr)
                 : (bindingTarget.type === 'macro' || ['ocrHotkey', 'ovUp', 'ovDown', 'ovExec'].includes(bindingTarget.key))
@@ -2636,7 +2765,11 @@
                 loadoutChanged = true;
                 showToast(`${lang.msgMacro} ${formatDisplayKey(hotkey)}`);
             } else if (bindingTarget.type === 'setting') {
-                gameSettings[bindingTarget.key] = keyStr;
+                if (['menuKey', ...DIRECTION_KEYS].includes(bindingTarget.key)) {
+                    applyMenuSettings({[bindingTarget.key]: keyStr});
+                } else {
+                    gameSettings[bindingTarget.key] = keyStr;
+                }
             }
             cancelBinding({ render: !loadoutChanged });
             if (loadoutChanged) commitLoadoutChange();
@@ -2821,6 +2954,14 @@
         let isOcrRunning = false;
         let overlaySelectedIndex = 0;
 
+        function macroErrorMessage(error) {
+            if (String(error).includes('ViGEmBus')) {
+                return currentLang === 'zh' ? '手柄输出不可用，请检查 ViGEmBus 驱动及空闲手柄槽位，或改用键鼠输出。'
+                    : 'Controller output unavailable. Check ViGEmBus and free controller slots, or use keyboard output.';
+            }
+            return i18n[currentLang].msgMacroFailed.replace('{error}', String(error));
+        }
+
         function buildMacroPayload(item) {
             const keyMap = { 'W': gameSettings.upKey, 'S': gameSettings.downKey, 'A': gameSettings.leftKey, 'D': gameSettings.rightKey };
             return {
@@ -2836,7 +2977,9 @@
 
         function estimateMacroDuration(payload) {
             const menuTimeMs = payload.directionOnly ? 0 : payload.menuOpenDelay + 100;
-            return menuTimeMs + (payload.sequence.length * (payload.pressDelay + payload.intervalDelay));
+            return payload.sequence.reduce((duration, key) => duration + (isGamepadKey(key)
+                ? Math.max(35, payload.pressDelay) + Math.max(35, payload.intervalDelay)
+                : payload.pressDelay + payload.intervalDelay), menuTimeMs);
         }
 
         async function executeMacroByItem(item, itemIndex) {
@@ -2855,7 +2998,7 @@
                     await window.electronAPI.sendMacro(payload);
                 }
             } catch (error) {
-                if (String(error) !== 'Macro was cancelled' && String(error) !== 'Shortcuts are paused') showToast(i18n[currentLang].msgMacroFailed.replace('{error}', String(error)), true);
+                if (String(error) !== 'Macro was cancelled' && String(error) !== 'Shortcuts are paused') showToast(macroErrorMessage(error), true);
             } finally {
                 if (gameSettings.mdl3Sync) window.electronAPI?.highlightOverlay({ index: -1, duration: 0 }).catch(() => {});
                 isMacroRunning = false;
@@ -2909,18 +3052,40 @@
             if (bindingTarget) captureBindingInput(inputValue);
         }
 
+        function handleGamepadInput(input) {
+            if (!bindingTarget || bindingFilterTransition) return;
+            if (input?.key === 'Enter' || input?.key === 'Escape') {
+                if (!bindingTarget.padPressed || bindingTarget.type !== 'macro') return;
+                bindingTarget.padPressed = false;
+                captureBindingInput(input.key);
+                return;
+            }
+            if (!isGamepadKey(input?.key)) return;
+            bindingTarget.padPressed = true;
+            // Ignore movement keys held before recording started. Explicit
+            // mixed bindings still include keys pressed during this capture.
+            const pressedInputs = (input.pressedInputs || []).filter(key =>
+                isGamepadKey(key) || bindingDomPressedKeys.has(key) || key.startsWith('Mouse'));
+            handleGlobalInput({...input, pressedInputs});
+        }
+
         function handleGlobalKeyboardInput(inputValue) {
             // The focused binding UI owns keyboard capture. Ignore the matching
             // low-level-hook event here so one physical edge is never recorded
             // twice; mouse and wheel bindings still use the native hook.
-            if (bindingTarget && document.hasFocus()) return;
+            if (bindingTarget && document.hasFocus() && !bindingTarget.padPressed) return;
             handleGlobalInput(inputValue);
         }
 
         if (window.electronAPI) {
+            window.electronAPI.onWheelBindingError?.(() => {
+                const message=currentLang === 'zh' ? '锁视角的轮盘键或 Shift 组合已被占用，请换一个键。' : 'The camera-lock wheel key or its Shift combination is in use. Choose another key.';
+                showInlineStatus(message,true); showToast(message,true);
+            });
             window.electronAPI.onShortcutPauseChanged?.(state => applyShortcutPause(state, true));
             if (window.electronAPI.onGlobalKeyDown) window.electronAPI.onGlobalKeyDown(handleGlobalKeyboardInput);
             if (window.electronAPI.onGlobalMouseDown) window.electronAPI.onGlobalMouseDown(handleGlobalInput);
+            window.electronAPI.onGlobalGamepad?.(handleGamepadInput);
             if (window.electronAPI.onGlobalWheel) window.electronAPI.onGlobalWheel(handleGlobalInput);
             if (window.electronAPI.onNativeShortcut) window.electronAPI.onNativeShortcut(({ action } = {}) => {
                 if (bindingTarget || bindingFilterTransition || shortcutPause.paused) return;
@@ -2942,14 +3107,20 @@
                 isMacroRunning = false;
                 if (gameSettings.mdl3Sync) window.electronAPI.highlightOverlay({ index: -1, duration: 0 }).catch(() => {});
                 if (event.error && event.error !== 'Macro was cancelled') {
-                    showToast(i18n[currentLang].msgMacroFailed.replace('{error}', String(event.error)), true);
+                    showToast(macroErrorMessage(event.error), true);
                 }
             });
         }
         
         function scrollOverlay(direction) {
-            const validItems = currentTriggerLoadout().filter(item => item.strat);
+            const validItems = visibleHudSlots();
             if (validItems.length === 0) return; 
+            if (gameSettings.mdl3Sync) {
+                const start = overlaySelectedIndex < 0 ? (direction > 0 ? 0 : validItems.length - 1) : overlaySelectedIndex + direction;
+                overlaySelectedIndex = window.hd2Mdl3.nextSelectable(validItems, start, direction);
+                window.electronAPI?.updateSelection(overlaySelectedIndex);
+                return;
+            }
             overlaySelectedIndex += direction;
             if (overlaySelectedIndex < 0) overlaySelectedIndex = validItems.length - 1;
             if (overlaySelectedIndex >= validItems.length) overlaySelectedIndex = 0;
@@ -2957,7 +3128,8 @@
         }
         
         function executeSelection() {
-            const validItems = currentTriggerLoadout().filter(item => item.strat);
+            const validItems = visibleHudSlots();
+            if (gameSettings.mdl3Sync && !window.hd2Mdl3.canSelect(validItems[overlaySelectedIndex])) return;
             if (validItems.length > 0 && overlaySelectedIndex >= 0) {
                 executeMacroByItem(validItems[overlaySelectedIndex], overlaySelectedIndex);
             }

@@ -67,6 +67,7 @@ assert.equal(fs.readFileSync(path.resolve(tauriRoot, hudSource)).readUInt32LE(),
 const overlaySource = readUiFile("overlay.html");
 const ocrHelpSource = readUiFile("ocr-help.html");
 const mainSource = fs.readFileSync(path.join(root, "src-tauri", "src", "main.rs"), "utf8");
+assert.ok(mainSource.includes('include_bytes!("../' + hudSource + '")'), "recovery copy matches the installer HUD");
 const hooksSource = fs.readFileSync(path.join(root, "src-tauri", "src", "hooks.rs"), "utf8");
 const inputSource = fs.readFileSync(path.join(root, "src-tauri", "src", "input.rs"), "utf8");
 const windowsSource = fs.readFileSync(path.join(root, "src-tauri", "src", "windows.rs"), "utf8");
@@ -187,6 +188,8 @@ vm.runInContext(
     ${indexSource.slice(helperStart, helperEnd)}
     globalThis.helpers = {
       canonicalGlobalKeyName,
+      heldPadConflict,
+      isGamepadKey,
       normalizePauseHotkey,
       normalizeHotkeyChord,
       normalizeGlobalInputEvent,
@@ -213,6 +216,20 @@ assert.equal(canonicalGlobalKeyName("W"), "KeyW");
 assert.equal(canonicalGlobalKeyName("Up"), "ArrowUp");
 assert.equal(canonicalGlobalKeyName("F24"), "F24");
 assert.equal(canonicalGlobalKeyName("NotAKey"), null);
+for (const suffix of ["A", "B", "X", "Y", "Up", "Down", "Left", "Right", "LS", "RS", "LB", "RB", "LT", "RT", "Start", "Back"]) {
+  const name = "Pad" + suffix;
+  assert.equal(canonicalGlobalKeyName(name), name);
+  assert.equal(context.helpers.normalizePauseHotkey(name), name);
+}
+assert.equal(normalizeHotkeyChord("PadLT+PadA"), "PadLT+PadA");
+assert.equal(normalizeHotkeyChord("PadB+PadB"), null);
+assert.equal(normalizeHotkeyChord("PadGuide"), null);
+const conflictingPad = {menuMode:"hold", menuKey:"PadLB", upKey:"PadLB"};
+assert.equal(context.helpers.heldPadConflict(conflictingPad), true);
+assert.equal(context.helpers.heldPadConflict({...conflictingPad, menuMode:"toggle"}), false);
+assert.equal(context.helpers.heldPadConflict({...conflictingPad, directionOnly:true}), false);
+assert.equal(context.helpers.isGamepadKey({}), false);
+assert.deepEqual(Array.from(bindingChordFromInput({key:"PadX", pressedInputs:["PadX", "PadLB", "ShiftLeft"]})), ["ShiftLeft", "PadLB", "PadX"]);
 for (const key of [null, "a", "KeyZ", "1", "Digit0", "Numpad9", "ControlLeft+KeyQ"])
   assert.equal(context.helpers.normalizePauseHotkey(key), "");
 for (const key of ["Enter", "Pause", "F12", "NumpadAdd", "MouseSide1"])
@@ -420,7 +437,7 @@ assert.match(bridgeSource, /onNativeMacroFinished:.*native-macro-finished/);
 assert.match(bridgeSource, /checkForUpdates:.*check_for_updates/);
 assert.match(bridgeSource, /installReadyUpdate:.*install_ready_update/);
 assert.match(indexSource, /pendingGlobalInputFilter/);
-assert.match(indexSource, /config:\s*buildNativeShortcutConfig\(\)/);
+assert.match(indexSource, /config:\s*buildNativeShortcutConfig\(slots\)/);
 assert.match(indexSource, /payload:\s*buildMacroPayload\(item\)/);
 assert.doesNotMatch(indexSource, /function\s+triggerMacro\s*\(/, "JavaScript must not match runtime macro shortcuts");
 assert.match(hooksSource, /impl\s+ShortcutState[\s\S]*fn\s+route\s*\(/);
@@ -557,6 +574,51 @@ assert.equal(button.disabled,false);
 await button.onclick();
 assert.equal(installed,1);
 
+// The notes dialog is gated by a successful automatic installation. Test the
+// actual controller with deliberately untrusted Markdown and a delayed close.
+for (const lang of ["zh-CN", "en"]) {
+  const nodes = new Map();
+  function element(tag) {
+    return { tag, children: [], append(child) { this.children.push(child); },
+      replaceChildren() { this.children = []; }, focus() {},
+      showModal() { this.open = true; }, close() { this.open = false; this.onclose(); } };
+  }
+  function byId(id) {
+    if (!nodes.has(id)) nodes.set(id, element(id));
+    return nodes.get(id);
+  }
+  const dialog = byId("release-notes-dialog");
+  let pending = null, acknowledged = 0, finished = false;
+  const context = {
+    document: { documentElement: {lang}, getElementById: byId, querySelector: () => null, createElement: element },
+    window: { electronAPI: {
+      pendingReleaseNotes: async () => pending,
+      acknowledgeReleaseNotes: async () => { assert.ok(dialog.open); acknowledged++; },
+    } },
+  };
+  vm.runInNewContext(readUiFile("app-update.js"), context);
+  const {showReleaseNotes} = context.window.hd2AppUpdate;
+  await showReleaseNotes();
+  assert.equal(acknowledged, 0);
+  assert.ok(!dialog.open);
+  pending = {version:"2.3.4", body:"## Changes\r\n- First\n- <img src=x onerror=alert(1)>"};
+  const showing = showReleaseNotes().then(() => { finished = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(dialog.open);
+  assert.equal(acknowledged, 1);
+  assert.equal(finished, false);
+  assert.equal(byId("release-notes-title").textContent, lang === "en" ? "Updated to 2.3.4" : "已更新至 2.3.4");
+  const [heading, list] = byId("release-notes-body").children;
+  assert.equal(heading.textContent, "Changes");
+  assert.equal(list.tag, "ul");
+  assert.equal(list.children[1].textContent, "<img src=x onerror=alert(1)>");
+  assert.equal(list.children[1].innerHTML, undefined);
+  byId("release-notes-close").onclick();
+  await showing;
+  assert.equal(dialog.open, false);
+  assert.equal(finished, true);
+}
+
 const bridgeCalls = [];
 const browserEvents = new Map();
 let releaseBlockedFlush;
@@ -592,6 +654,9 @@ assert.deepEqual(bridgeCalls, ["begin_exit", "window_close"]);
 await bridgeContext.window.electronAPI.checkForUpdates();
 await bridgeContext.window.electronAPI.installReadyUpdate();
 assert.deepEqual(bridgeCalls.slice(-2), ["check_for_updates", "install_ready_update"]);
+await bridgeContext.window.electronAPI.pendingReleaseNotes();
+await bridgeContext.window.electronAPI.acknowledgeReleaseNotes();
+assert.deepEqual(bridgeCalls.slice(-2), ["pending_release_notes", "acknowledge_release_notes"]);
 await bridgeContext.window.electronAPI.takeStartupStarReminder();
 await bridgeContext.window.electronAPI.dismissStarReminders();
 await bridgeContext.window.electronAPI.openGitHubRepository();
@@ -630,4 +695,5 @@ await import("./support-regression.mjs");
 await import("./library-favorites-regression.mjs");
 await import("./mdl3-loadout-regression.mjs");
 await import("./runtime-mode-regression.mjs");
+await import("./elevation-reminder-regression.mjs");
 console.log(`UI, native-window, and ${new Set(bundledIcons).size} icon regression tests passed.`);

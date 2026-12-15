@@ -36,7 +36,9 @@ fn is_legacy_executable_name(name: &str) -> bool {
         .any(|candidate| name.eq_ignore_ascii_case(candidate))
 }
 
-fn running_legacy_process() -> Result<Option<(u32, String)>, String> {
+pub(crate) fn find_process(
+    matches: impl Fn(&str) -> bool,
+) -> Result<Option<(u32, String)>, String> {
     // SAFETY: The API receives a valid flag and does not dereference caller-owned pointers.
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
         .map(ProcessSnapshot)
@@ -53,12 +55,15 @@ fn running_legacy_process() -> Result<Option<(u32, String)>, String> {
 
     loop {
         let name = executable_name(&entry.szExeFile);
-        if entry.th32ProcessID != std::process::id() && is_legacy_executable_name(&name) {
+        if entry.th32ProcessID != std::process::id() && matches(&name) {
             return Ok(Some((entry.th32ProcessID, name)));
         }
 
         // SAFETY: `entry` and the snapshot handle remain valid while the guard is alive.
-        if unsafe { Process32NextW(snapshot.0, &mut entry) }.is_err() {
+        if let Err(error) = unsafe { Process32NextW(snapshot.0, &mut entry) } {
+            if error.code() != windows::Win32::Foundation::ERROR_NO_MORE_FILES.to_hresult() {
+                return Err(error.to_string());
+            }
             break;
         }
     }
@@ -91,7 +96,7 @@ fn show_legacy_process_warning(process_name: &str) {
 }
 
 pub(crate) fn preflight_allows_startup() -> bool {
-    match running_legacy_process() {
+    match find_process(is_legacy_executable_name) {
         Ok(Some((_process_id, process_name))) => {
             show_legacy_process_warning(&process_name);
             false

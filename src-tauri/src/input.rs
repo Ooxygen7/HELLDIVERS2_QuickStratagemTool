@@ -79,7 +79,7 @@ pub fn execute_reserved(payload: MacroPayload, _guard: MacroRunGuard) -> Result<
         return Ok(());
     }
     let prepared = prepare_macro(&payload)?;
-    execute_macro_plan(&prepared.steps)
+    execute_macro_plan(&prepared.steps, None)
 }
 
 #[derive(Clone, Debug)]
@@ -108,8 +108,9 @@ pub(crate) fn prepare_macro(payload: &MacroPayload) -> Result<PreparedMacro, Str
 pub(crate) fn execute_prepared_macro(
     prepared: &PreparedMacro,
     _guard: MacroRunGuard,
+    game: Option<usize>,
 ) -> Result<(), String> {
-    execute_macro_plan(&prepared.steps)
+    execute_macro_plan(&prepared.steps, game)
 }
 
 impl MacroRunGuard {
@@ -200,9 +201,15 @@ fn build_macro_plan(payload: &MacroPayload) -> Result<Vec<MacroStep>, String> {
         if hold_mode {
             plan.push(MacroStep::Down(menu_key));
         } else {
+            let duration = press_delay.saturating_add(20);
+            let duration = if matches!(menu_key, InputKey::Gamepad(_)) {
+                duration.max(35)
+            } else {
+                duration
+            };
             plan.extend([
                 MacroStep::Down(menu_key),
-                MacroStep::Wait(press_delay.saturating_add(20)),
+                MacroStep::Wait(duration),
                 MacroStep::Up(menu_key),
             ]);
         }
@@ -213,11 +220,21 @@ fn build_macro_plan(payload: &MacroPayload) -> Result<Vec<MacroStep>, String> {
     for key_name in &payload.sequence {
         let key =
             input_key(key_name).ok_or_else(|| format!("Unsupported input key: {key_name}"))?;
+        let (press, interval) = if matches!(key, InputKey::Gamepad(_)) {
+            if menu_state == Some((key, true)) {
+                return Err("Gamepad direction conflicts with held menu button".into());
+            }
+            // The game samples XInput once per frame. Short keyboard pulses
+            // and gaps can otherwise disappear between two consecutive polls.
+            (press_delay.max(35), interval_delay.max(35))
+        } else {
+            (press_delay, interval_delay)
+        };
         plan.extend([
             MacroStep::Down(key),
-            MacroStep::Wait(press_delay),
+            MacroStep::Wait(press),
             MacroStep::Up(key),
-            MacroStep::Wait(interval_delay),
+            MacroStep::Wait(interval),
         ]);
     }
 
@@ -242,10 +259,18 @@ fn macro_plan_duration(plan: &[MacroStep]) -> Option<u64> {
     total_duration.filter(|duration| *duration <= MAX_MACRO_DURATION_MS)
 }
 
-fn execute_macro_plan(plan: &[MacroStep]) -> Result<(), String> {
+fn execute_macro_plan(plan: &[MacroStep], game: Option<usize>) -> Result<(), String> {
+    if plan
+        .iter()
+        .any(|step| matches!(step, MacroStep::Down(InputKey::Gamepad(_))))
+    {
+        crate::gamepad::prepare(&MACRO_CANCELLED)?;
+    }
     let mut held_inputs = HeldInputs::default();
     for step in plan {
-        let result = if MACRO_CANCELLED.load(Ordering::Acquire) {
+        let result = if MACRO_CANCELLED.load(Ordering::Acquire)
+            || game.is_some_and(|w| !crate::radial::foreground_is(w))
+        {
             Err("Macro was cancelled".to_owned())
         } else {
             match *step {
@@ -366,6 +391,7 @@ fn interruptible_sleep(milliseconds: u64) -> Result<(), String> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InputKey {
     Keyboard(VIRTUAL_KEY),
+    Gamepad(u32),
     ExtendedKeyboard(VIRTUAL_KEY),
     Mouse(MouseButton),
 }
@@ -383,12 +409,15 @@ fn input_key(name: &str) -> Option<InputKey> {
         "MouseSide1" => Some(InputKey::Mouse(MouseButton::Side1)),
         "MouseSide2" => Some(InputKey::Mouse(MouseButton::Side2)),
         "NumpadEnter" => Some(InputKey::ExtendedKeyboard(VK_RETURN)),
-        _ => virtual_key(name).map(InputKey::Keyboard),
+        _ => crate::gamepad::button(name)
+            .map(|(_, bit)| InputKey::Gamepad(bit))
+            .or_else(|| virtual_key(name).map(InputKey::Keyboard)),
     }
 }
 
 fn input_down(key: InputKey) -> Result<(), String> {
     match key {
+        InputKey::Gamepad(bit) => crate::gamepad::send(bit, true),
         InputKey::Keyboard(key) => key_down(key),
         InputKey::ExtendedKeyboard(key) => send_key(key, KEYEVENTF_EXTENDEDKEY),
         InputKey::Mouse(button) => send_mouse_button(button, false),
@@ -397,6 +426,7 @@ fn input_down(key: InputKey) -> Result<(), String> {
 
 fn input_up(key: InputKey) -> Result<(), String> {
     match key {
+        InputKey::Gamepad(bit) => crate::gamepad::send(bit, false),
         InputKey::Keyboard(key) => key_up(key),
         InputKey::ExtendedKeyboard(key) => send_key(key, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP),
         InputKey::Mouse(button) => send_mouse_button(button, true),
@@ -827,6 +857,31 @@ mod tests {
         assert_eq!(normalize_delay(None, 150), 150);
         assert_eq!(normalize_delay(Some(0), 15), 15);
         assert_eq!(normalize_delay(Some(7), 15), 7);
+    }
+
+    #[test]
+    fn gamepad_plan_preserves_held_menu_and_keyboard_timings() {
+        let mut payload = MacroPayload {
+            menu_key: Some("PadLB".into()),
+            menu_mode: Some("hold".into()),
+            direction_only: None,
+            sequence: vec!["PadUp".into(), "PadUp".into(), "KeyW".into()],
+            menu_open_delay: Some(100),
+            press_delay: Some(10),
+            interval_delay: Some(12),
+        };
+        let steps = build_macro_plan(&payload).unwrap();
+        let menu = InputKey::Gamepad(0x100);
+        assert_eq!(steps[2], MacroStep::Down(menu));
+        assert_eq!(steps[4], MacroStep::Down(InputKey::Gamepad(1)));
+        assert_eq!(steps[5], MacroStep::Wait(35));
+        assert_eq!(steps[7], MacroStep::Wait(35));
+        assert_eq!(steps[13], MacroStep::Wait(10));
+        assert_eq!(steps.last(), Some(&MacroStep::Up(menu)));
+        payload.sequence = vec!["PadLB".into()];
+        assert!(build_macro_plan(&payload).is_err());
+        payload.direction_only = Some(true);
+        assert!(build_macro_plan(&payload).is_ok());
     }
 
     #[test]

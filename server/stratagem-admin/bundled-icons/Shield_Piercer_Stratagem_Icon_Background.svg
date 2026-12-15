@@ -1,0 +1,15 @@
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" xml:space="preserve" xmlns:affinity="https://www.affinity.studio/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2">
+  <desc>Traced by Dogo314</desc>
+  <g affinity:id="Shield Piercer Stratagem Icon" transform="translate(-276 -306)">
+    <path style="fill:none" d="M276 306h256v256H276z"/>
+    <clipPath id="a">
+      <path d="M276 306h256v256H276z"/>
+    </clipPath>
+    <g clip-path="url(#a)">
+      <path style="fill:#011419" transform="translate(0 306)" d="M276 0h256v256H276z"/>
+      <path d="m355 513-4-2h-32c-3 0-12-8-12-10v-22c0-3 11-12 14-12h50v-3h4l1-3h-8l-1-2h-6l-2-2v-5l5-2v-2h5v1h29l2 3v5l-2 4h-7l3 3h4v3h101v9l1 1v6l-1 1v18l-1 2h-4v-1h-82c-1 2-3 5-5 5h-3c-1 0-3-1-3-2h-11l-3-2h-2c-4 4-8 9-15 9zm12-18a4 4 0 0 0-2.828 1.172A4 4 0 0 0 363 499v2c0 1.061.421 2.078 1.172 2.828A4 4 0 0 0 367 505h2.275c.479 0 .955-.086 1.404-.255l3.866-1.449a4 4 0 0 0 2.441-4.844l-.157-.551a4 4 0 0 0-3.846-2.901zm22 5.234a2 2 0 0 0 1.752 1.985l5.181.648a2 2 0 0 0 1.767-.683l.806-.941a1.997 1.997 0 0 0-.437-2.984l-4.111-2.643a2 2 0 0 0-1.976-.107l-1.876.938a2 2 0 0 0-1.106 1.789z" style="fill:#55b9d2"/>
+      <path d="M347.349 369c14.941-13.662 34.83-22 56.651-22 45.357 0 82.365 36.026 83.947 81a85 85 0 0 1 .047 4H320.006a83 83 0 0 1 .047-4 84 84 0 0 1 1.472-13h9.057a81 81 0 0 0-1.527 13h149.89c-1.518-41.661-34.517-75-74.945-75-18.653 0-35.724 7.097-48.852 18.834L352.314 369zM393 392l-11 11h-29l-4 4h-40v-30h40l4 4h29z" style="fill:#ffe"/>
+      <path d="M276 15V0h256v15zM518 .82H290v13.36h228z" style="fill:#55b9d2" transform="matrix(1 0 0 17.06667 0 306)"/>
+    </g>
+  </g>
+</svg>

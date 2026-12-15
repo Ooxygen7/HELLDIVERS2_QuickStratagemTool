@@ -3,6 +3,7 @@
 mod capture;
 mod catalog;
 mod config;
+mod gamepad;
 mod hooks;
 mod hud_bridge;
 mod input;
@@ -10,6 +11,7 @@ mod legacy;
 mod mdl3;
 mod network;
 mod ocr;
+mod radial;
 mod support;
 mod tray;
 mod updates;
@@ -31,6 +33,7 @@ struct AppState {
     update_checking: AtomicBool,
     ready_update: Mutex<Option<updates::Package>>,
     hud_bridge: hud_bridge::Bridge,
+    mdl3_rich_seen: std::sync::Arc<AtomicBool>,
     data_dir: PathBuf,
     data_io: Mutex<()>,
     ocr_model_dir: PathBuf,
@@ -47,12 +50,21 @@ struct AppState {
     toast_generation: AtomicU64,
     startup_usage: Mutex<support::StartupUsage>,
     first_notice: Mutex<FirstNotice>,
+    elevation_reminder_pending: AtomicBool,
 }
 
 enum FirstNotice {
     Done,
     Pending,
     Reading(std::time::Instant),
+}
+
+#[tauri::command]
+fn take_elevation_reminder(window: tauri::Window, state: State<'_, AppState>) -> bool {
+    window.label() == "main"
+        && state
+            .elevation_reminder_pending
+            .swap(false, Ordering::Relaxed)
 }
 
 #[tauri::command]
@@ -282,6 +294,7 @@ fn migration_status(state: State<'_, AppState>) -> Result<MigrationReport, Strin
 
 #[tauri::command]
 fn set_global_input_filter(
+    app: AppHandle,
     state: State<'_, AppState>,
     mut config: hooks::ShortcutConfig,
     capture_all: bool,
@@ -289,6 +302,12 @@ fn set_global_input_filter(
     if state.hud_bridge.mode() == hud_bridge::Mode::Pending {
         config = hooks::ShortcutConfig::default();
         return hooks::configure(config, false);
+    }
+    if state.hud_bridge.mode() != hud_bridge::Mode::Mdl3 {
+        config.radial_hotkey = None;
+    }
+    if config.radial_hotkey.is_some() {
+        radial::prepare(&app)?;
     }
     hooks::configure(config, capture_all)
 }
@@ -578,6 +597,57 @@ async fn dismiss_star_reminders(app: AppHandle) -> Result<(), String> {
     .map_err(|error| format!("Usage task failed: {error}"))?
 }
 
+// The file manager or mod manager may move the exported ZIP. Keep an
+// immutable copy in the matching binary, loaded only when recovery is needed.
+const HUD_ARCHIVE: &[u8] = include_bytes!("../../mods/HD2TriggerHUD/HD2TriggerHUD-1.3.3.zip");
+
+fn ensure_hud_archive(folder: &std::path::Path) -> std::io::Result<()> {
+    let target = folder.join("HD2TriggerHUD.zip");
+    if target.try_exists()? {
+        return if target.is_file() {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("Invalid HUD archive path"))
+        };
+    }
+    std::fs::create_dir_all(folder)?;
+    // Publish only complete files, including on volumes without hard links.
+    use ::windows::{core::PCWSTR, Win32::Storage::FileSystem::MoveFileW};
+    use std::os::windows::ffi::OsStrExt;
+    let temp = folder.join(format!(
+        ".HD2TriggerHUD-{}-{}.tmp",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let mut file = std::fs::File::create_new(&temp)?;
+    use std::io::Write;
+    let written = file.write_all(HUD_ARCHIVE).and_then(|_| file.sync_all());
+    drop(file);
+    let result = written.and_then(|_| {
+        let wide = |path: &std::path::Path| {
+            path.as_os_str()
+                .encode_wide()
+                .chain(Some(0))
+                .collect::<Vec<_>>()
+        };
+        let (from, to) = (wide(&temp), wide(&target));
+        // SAFETY: both NUL-terminated paths remain valid during the call.
+        // MoveFileW never replaces an existing destination.
+        unsafe { MoveFileW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr())) }
+            .map_err(std::io::Error::other)
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp);
+        if target.is_file() {
+            return Ok(());
+        }
+    }
+    result
+}
+
 #[tauri::command]
 async fn open_mdl3_folder(app: AppHandle) -> Result<(), String> {
     let folder = app
@@ -585,11 +655,19 @@ async fn open_mdl3_folder(app: AppHandle) -> Result<(), String> {
         .resource_dir()
         .map_err(|error| error.to_string())?
         .join("MDL3");
+    let fallback = app
+        .state::<AppState>()
+        .data_dir
+        .join("MDL3")
+        .join(env!("CARGO_PKG_VERSION"));
     tauri::async_runtime::spawn_blocking(move || {
-        if !folder.join("HD2TriggerHUD.zip").is_file() {
-            return Err("Bundled MDL3 HUD archive is missing".to_owned());
-        }
-        windows::open_in_shell(folder.as_os_str())
+        let export = if ensure_hud_archive(&folder).is_ok() {
+            folder
+        } else {
+            ensure_hud_archive(&fallback).map_err(|err| err.to_string())?;
+            fallback
+        };
+        windows::open_in_shell(export.as_os_str())
     })
     .await
     .map_err(|error| format!("Open MDL3 folder task failed: {error}"))?
@@ -649,6 +727,39 @@ fn get_app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
+fn update_cache(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map(|path| path.join("updates"))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pending_release_notes(
+    window: tauri::WebviewWindow,
+) -> Result<Option<updates::ReleaseNotes>, String> {
+    if window.label() != "main" {
+        return Err("Main window required".into());
+    }
+    let cache = update_cache(window.app_handle())?;
+    tauri::async_runtime::spawn_blocking(move || updates::pending_notes(&cache, get_app_version()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn acknowledge_release_notes(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Main window required".into());
+    }
+    let cache = update_cache(window.app_handle())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        updates::acknowledge_notes(&cache, get_app_version())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn check_for_updates(
     app: AppHandle,
@@ -663,11 +774,7 @@ async fn check_for_updates(
     }
     let worker = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let cache = worker
-            .path()
-            .app_local_data_dir()
-            .map_err(|e| e.to_string())?
-            .join("updates");
+        let cache = update_cache(&worker)?;
         let state = worker.state::<AppState>();
         let Some(package) = updates::latest(&cache)? else {
             return Ok(None);
@@ -675,7 +782,7 @@ async fn check_for_updates(
         package.download(|percent| {
             let _ = worker.emit_to("main", "update-progress", percent);
         })?;
-        let version = package.version.clone();
+        let version = package.notes.version.clone();
         *state.ready_update.lock().map_err(|e| e.to_string())? = Some(package);
         Ok(Some(version))
     })
@@ -742,6 +849,8 @@ async fn install_ready_update(app: AppHandle, window: tauri::WebviewWindow) -> R
                 .ok_or("Missing product name")?,
         )?;
         let _file = package.verified_file()?;
+        // Notes are optional. The updated client can fetch them if the cache is unavailable.
+        let _ = package.cache_release_notes();
         let mut command = std::process::Command::new(&package.path);
         command.args(["/S", "/UPDATE", "/R"]);
         command.env("HD2_UPDATE_PARENT", std::process::id().to_string());
@@ -908,10 +1017,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            windows::show_main(app);
         }))
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("desktop-menus")
@@ -941,7 +1047,7 @@ fn main() {
                     // quit on the tray "quit" menu. Mirror that so auxiliary
                     // overlay/toast windows stay alive while the app runs.
                     api.prevent_close();
-                    let _ = window.hide();
+                    let _ = windows::hide_main(window.app_handle());
                 }
             }
         })
@@ -950,7 +1056,16 @@ fn main() {
             let ocr_model_dir = resolve_ocr_model_dir(app.handle());
             let migration_report =
                 config::initialize_data_directory(&data_dir).map_err(std::io::Error::other)?;
+            // A failed query must not block startup or mislabel an elevated user.
+            let warn = match windows::process_is_elevated() {
+                Ok(elevated) => !elevated,
+                Err(error) => {
+                    eprintln!("Cannot query process elevation: {error}");
+                    false
+                }
+            };
             app.manage(AppState {
+                elevation_reminder_pending: AtomicBool::new(warn),
                 first_notice: Mutex::new(if data_dir.join(config::PENDING_NOTICE).try_exists()? {
                     FirstNotice::Pending
                 } else {
@@ -959,6 +1074,7 @@ fn main() {
                 update_checking: AtomicBool::new(false),
                 ready_update: Mutex::new(None),
                 hud_bridge: hud_bridge::Bridge::new(&data_dir),
+                mdl3_rich_seen: Default::default(),
                 data_dir,
                 data_io: Mutex::new(()),
                 ocr_model_dir,
@@ -989,6 +1105,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            take_elevation_reminder,
             begin_first_notice,
             confirm_first_notice,
             hud_bridge::select_runtime_mode,
@@ -1026,6 +1143,8 @@ fn main() {
             get_ocr_help_language,
             get_app_version,
             check_for_updates,
+            pending_release_notes,
+            acknowledge_release_notes,
             load_cached_stratagem_catalog,
             check_stratagem_catalog_updates,
             install_ready_update,
@@ -1043,6 +1162,30 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restores_only_missing_hud_archives() {
+        let dir = std::env::temp_dir().join(format!(
+            "hd2-recover-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let target = dir.join("HD2TriggerHUD.zip");
+        ensure_hud_archive(&dir).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), HUD_ARCHIVE);
+        assert!(HUD_ARCHIVE.starts_with(b"PK\x03\x04"));
+        fs::write(&target, b"other mod").unwrap();
+        ensure_hud_archive(&dir).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"other mod");
+        fs::remove_file(&target).unwrap();
+        ensure_hud_archive(&dir).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), HUD_ARCHIVE);
+        fs::remove_file(&target).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
     use std::{
         fs,
         time::{SystemTime, UNIX_EPOCH},
