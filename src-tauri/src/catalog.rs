@@ -517,6 +517,6 @@ mod tests {
         .expect("the public catalog should respond");
         let catalog = verify_bundle(&manifest, &catalog_bytes, &production_key().unwrap())
             .expect("the public catalog signature should verify");
-        assert_eq!(catalog.items.len(), 101);
+        assert_eq!(catalog.items.len(), manifest.item_count);
     }
 }
