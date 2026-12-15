@@ -1,3 +1,40 @@
+window.showElevationReminder = async function showElevationReminder(language, reveal) {
+    try {
+        if (await window.electronAPI.takeElevationReminder() !== true) return;
+    } catch (error) {
+        console.error('Could not check the startup permission reminder:', error);
+        return;
+    }
+    const dialog = document.getElementById('elevation-dialog');
+    const proceed = document.getElementById('elevation-continue');
+    const exit = document.getElementById('elevation-exit');
+    if (language === 'en') {
+        document.getElementById('elevation-title').textContent = 'Not running as administrator';
+        document.getElementById('elevation-text').textContent = 'The game may miss stratagem inputs. Exit the trigger, right-click its shortcut and choose “Run as administrator”.';
+        proceed.textContent = 'Continue';
+        exit.textContent = 'Exit';
+    }
+    return new Promise(resolve => {
+        dialog.onclose = resolve;
+        proceed.onclick = () => dialog.close();
+        dialog.oncancel = event => {
+            if (exit.disabled) event.preventDefault();
+        };
+        exit.onclick = async () => {
+            exit.disabled = proceed.disabled = true;
+            try {
+                await window.electronAPI.close();
+            } catch (error) {
+                console.error('Could not exit the trigger:', error);
+                exit.disabled = proceed.disabled = false;
+            }
+        };
+        dialog.showModal();
+        reveal();
+        proceed.focus();
+    });
+};
+
 window.showFirstLaunchNotice = async function showFirstLaunchNotice(language, reveal) {
     if (!await window.electronAPI.beginFirstNotice()) return;
     const dialog = document.getElementById('first-launch-dialog');

@@ -139,4 +139,14 @@ function evaluate(context, expression) {
   assert.equal(evaluate(context, "activeLoadout[1].strat.id"), "locked");
 }
 
+// The in-game labels omit the model numbers that appear in the library.
+{
+  const begin = source.indexOf("const defaultStratagemDB = [");
+  const end = source.indexOf("let stratagemDB", begin);
+  const stratagems = vm.runInNewContext(source.slice(begin, end) + "\ndefaultStratagemDB;");
+  const ctx = matcherContext({ stratagems });
+  const found = evaluate(ctx, 'matchOcrStratagems("石焚器\\n破盾器")');
+  assert.deepEqual(Array.from(found, item => item.id), ["wpn_stone_burner", "wpn_shield_piercer"]);
+}
+
 console.log("OCR matcher legacy-regression tests passed.");

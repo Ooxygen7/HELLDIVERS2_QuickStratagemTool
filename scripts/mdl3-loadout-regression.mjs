@@ -162,3 +162,85 @@ assert.ok(rendered[2].innerHTML.includes("startMacroBind(1, event)"), "resupply 
 assert.ok(rendered[3].innerHTML.includes("clearMacroBind(0, event)"), "reinforce clears its pinned slot 0");
 assert.ok(!rendered[1].innerHTML.includes("startMacroBind"), "unbound appended grants do not overwrite a manual shortcut");
 console.log("MDL3: live bindings, SOS exclusion, mission-first ordering, fixed mission tail, sorted shortcut indices, normal codes, unknown gear and restoration passed.");
+
+const rich = rows => wrap(rows).replace("HD2LOADOUT1","HD2LOADOUT3");
+// Data Hub 0.7.5 uses internal names for the Desert Legionnaires stratagems.
+{
+    const live = api.parse(rich([
+        "L\t64\tCarryableBombSting\tSDWSS\tready\t0",
+        "L\t144\tPiercer_Rifle_Sting\tSWADSW\tready\t0"
+    ]));
+    for (const entry of live.entries) {
+        const id = entry.type === "64" ? "wpn_stone_burner" : "wpn_shield_piercer";
+        const item = catalog.find(s => s.id === id);
+        assert.equal(item.seq.join(""), entry.code);
+        assert.equal(api.slots([entry], catalog, [])[0].strat.hudIcon, id);
+        assert.equal(api.slots([{...entry, name:""}], catalog, [])[0].strat.hudIcon, id);
+    }
+}
+context.mdl3State = api.parse(rich([
+    "L\t1\tA\tW\tready\t1", "L\t2\tB\tS\tunavailable\t0", "L\t3\tC\tD\tcooldown\t0",
+    "L\t4\tD\tA\tready\t0", "L\t5\tE\tW\tready\t0"
+]));
+context.activeLoadout = Array.from({length:5},(_,i)=>({hotkey:"F"+(i+1)}));
+assert.deepEqual(Array.from(context.buildNativeShortcutConfig().macros,m=>[m.hotkey,m.overlayIndex]),[["F1",-1],["F4",2],["F5",3]]);
+const list = context.visibleHudSlots();
+assert.deepEqual(Array.from(list,s=>s.strat.liveType),[2,3,4,5]);
+assert.equal(api.nextSelectable(list,0,1),2);
+assert.equal(api.nextSelectable(list,1,-1),3);
+assert.equal(api.nextSelectable(list.slice(0,2),0,1),-1);
+for (const bad of ["ready\t2","waiting\t0","cooldown","ready\t0\t0"]) {
+    assert.equal(api.parse(rich(["L\t1\tA\tW\t"+bad])).status,"invalid");
+}
+
+context.isOverlayVisible = true;
+Object.assign(context.gameSettings, {wheelMode:true, radialHotkey:"F9", ovUp:"WheelUp", ovDown:"WheelDown", ovExec:"MouseMiddle"});
+const radial = context.buildNativeShortcutConfig();
+assert.equal(radial.radialHotkey,"F9");
+assert.equal(radial.radialLockCamera,false);
+context.gameSettings.radialLockCamera=true;
+assert.equal(context.buildNativeShortcutConfig().radialLockCamera,true);
+assert.deepEqual(Array.from(radial.radialSlots,s=>s.liveType),[4,5]);
+assert.deepEqual([radial.overlayUp, radial.overlayDown, radial.overlayExec],[null,null,null]);
+context.gameSettings.wheelMode = false;
+assert.equal(context.buildNativeShortcutConfig().overlayExec,"MouseMiddle");
+
+// Reuse exactly one new mapping per sync, plus the old view for selection.
+// The same live type can be rebound between two successive IPC responses.
+settingsOpen=false;
+vm.runInContext([implementation("clampOverlaySelection","getSlotFullMessage"),
+    implementation("refreshMdl3View","mdl3StatusText"),
+    implementation("syncGlobalInputFilter","escapeHtml")].join("\n"), context);
+Object.assign(context, {mdl3Generation:0, globalInputFilterDrain:null, pendingGlobalInputFilter:null,
+    applyShortcutPause:()=>{},overlaySelectedIndex:2});
+let builds=0, lastConfig, selected, incoming;
+context.window.hd2Mdl3={...api, slots(...args){ builds++; return api.slots(...args); }};
+Object.assign(context.window.electronAPI,{
+    waitMdl3Loadout: async previous => {
+        if(previous!==null) context.mdl3Generation++;
+        return incoming;
+    },
+    setGlobalInputFilter: async config => { lastConfig=config; },
+    updateSelection: index => { selected=index; }
+});
+for(const wheel of [true,false]){
+    context.gameSettings.wheelMode=wheel;
+    const key=wheel?"F11":"F12";
+    context.activeLoadout[3].hotkey=key;
+    incoming=rich(["L\t1\tA\tW\tready\t1","L\t2\tB\tS\tunavailable\t0","L\t3\tC\tD\tcooldown\t0",
+        "L\t4\tD\tA\tready\t0","L\t5\tE\tW\tready\t0"]);
+    builds=0;
+    await context.startMdl3Sync();
+    await context.globalInputFilterDrain;
+    assert.equal(builds,2);
+    assert.equal(selected,2);
+    assert.equal(hudUpdates.at(-1)[selected].hotkey,key);
+    assert.equal(lastConfig.macros.find(m=>m.overlayIndex===selected).hotkey,key);
+    assert.deepEqual(Array.from(lastConfig.radialSlots,s=>s.liveType),wheel?[4,5]:[]);
+}
+incoming="";
+await context.startMdl3Sync();
+await context.globalInputFilterDrain;
+assert.equal(lastConfig.macros.length,0);
+assert.equal(hudUpdates.at(-1).length,0);
+assert.equal(selected,-1);

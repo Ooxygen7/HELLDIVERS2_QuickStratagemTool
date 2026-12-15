@@ -36,7 +36,8 @@ function harness({ count = 10, language = "zh", updatePending = false } = {}) {
   }
   for (const id of ["sponsor-modal", "star-reminder-modal", "catalog-update-modal"]) element(id);
   const context = vm.createContext({
-    window: { electronAPI: api },
+    window: { electronAPI: api, hd2AppUpdate: { showReleaseNotes: async () => {} } },
+    remoteCatalogVersion: 1,
     document: {
       getElementById: element,
       querySelector: () => [...elements.values()].find(el => el.id.endsWith("-modal") && el.classList.contains("active")),
@@ -79,6 +80,16 @@ for (const language of ["zh", "en"]) {
     assert.equal(h.observers.size, 0, "observer must stop after showing the reminder");
   }
 }
+const withNotes = harness();
+let closeNotes;
+withNotes.context.window.hd2AppUpdate.showReleaseNotes = () => new Promise(resolve => { closeNotes = resolve; });
+const waitingForNotes = withNotes.prepare();
+await flush();
+assert.equal(withNotes.visible(), false, "do not cover release notes with the star reminder");
+closeNotes();
+await waitingForNotes;
+assert.equal(withNotes.visible(), true);
+
 const deferred = harness({ updatePending: true });
 const preparing = deferred.prepare();
 await flush();

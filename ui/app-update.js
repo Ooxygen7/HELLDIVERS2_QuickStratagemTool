@@ -50,5 +50,66 @@
             showInlineStatus(String(error), true);
         }
     };
-    window.hd2AppUpdate = {check, render};
+    function renderNotes(body, text) {
+        // Release text is untrusted. Format common headings and lists without
+        // parsing HTML, creating links, or loading remote images in the WebView.
+        body.replaceChildren();
+        const lines = text.trim().split(/\r?\n/);
+        if (lines.length > 500) {
+            body.textContent = text;
+            return;
+        }
+        let list;
+        for (const line of lines) {
+            const bullet = /^[-*+] +(.+)$/.exec(line);
+            if (bullet) {
+                if (!list) {
+                    list = document.createElement('ul');
+                    body.append(list);
+                }
+                const item = document.createElement('li');
+                item.textContent = bullet[1];
+                list.append(item);
+            } else {
+                list = null;
+                if (!line.trim()) continue;
+                const heading = /^#{1,6} +(.+)$/.exec(line);
+                const row = document.createElement(heading ? 'strong' : 'div');
+                row.textContent = heading ? heading[1] : line;
+                body.append(row);
+            }
+        }
+        body.scrollTop = 0;
+    }
+
+    async function showReleaseNotes() {
+        const notes = await window.electronAPI.pendingReleaseNotes();
+        if (!notes?.body?.trim()) return;
+        // A legacy upgrade can finish fetching while the user is in settings.
+        if (document.querySelector('.modal-overlay.active')) {
+            await new Promise(resolve => {
+                const observer = new MutationObserver(() => {
+                    if (document.querySelector('.modal-overlay.active')) return;
+                    observer.disconnect();
+                    resolve();
+                });
+                document.querySelectorAll('.modal-overlay').forEach(panel =>
+                    observer.observe(panel, {attributes:true, attributeFilter:['class']}));
+            });
+        }
+        const zh = document.documentElement.lang !== 'en';
+        const dialog = document.getElementById('release-notes-dialog');
+        const close = document.getElementById('release-notes-close');
+        document.getElementById('release-notes-title').textContent =
+            (zh ? '已更新至 ' : 'Updated to ') + notes.version;
+        renderNotes(document.getElementById('release-notes-body'), notes.body);
+        close.textContent = zh ? '知道了' : 'Got it';
+        close.onclick = () => dialog.close();
+        const closed = new Promise(resolve => { dialog.onclose = resolve; });
+        dialog.showModal();
+        close.focus();
+        // Only consume the marker once the dialog is actually open.
+        await Promise.allSettled([closed, window.electronAPI.acknowledgeReleaseNotes()]);
+    }
+    window.hd2AppUpdate = {check, render, showReleaseNotes};
 })();

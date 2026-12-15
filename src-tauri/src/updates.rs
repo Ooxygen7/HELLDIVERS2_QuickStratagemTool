@@ -29,6 +29,8 @@ struct ReleasePayload {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
     draft: bool,
     #[serde(default)]
     prerelease: bool,
@@ -44,9 +46,8 @@ struct Asset {
     browser_download_url: String,
 }
 
-#[derive(Clone)]
 pub struct Package {
-    pub version: String,
+    pub notes: ReleaseNotes,
     pub path: PathBuf,
     sha256: String,
     size: usize,
@@ -87,11 +88,27 @@ impl Package {
         }
         Ok(Some(Self {
             path: cache.join(format!("hd2-{}-{}.exe", info.version, &sha256[..12])),
-            version: info.version,
+            notes: ReleaseNotes {
+                version: info.version,
+                body: release
+                    .body
+                    .as_deref()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned(),
+            },
             size: asset.size,
             sha256: sha256.to_ascii_lowercase(),
             url_path,
         }))
+    }
+
+    pub fn cache_release_notes(&self) -> std::io::Result<()> {
+        crate::config::atomic_write(
+            &self.path.with_file_name(NOTES_CACHE),
+            &serde_json::to_vec(&self.notes)?,
+            false,
+        )
     }
 
     pub fn verified_file(&self) -> Result<File, String> {
@@ -164,6 +181,92 @@ impl Package {
         }
         result
     }
+}
+
+const NOTES_CACHE: &str = "release-notes.json";
+const PENDING_RELEASE: &str = "pending-release.txt";
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ReleaseNotes {
+    pub version: String,
+    body: String,
+}
+
+fn pending_version(cache: &Path, current: &str) -> bool {
+    let mut version = String::new();
+    File::open(cache.join(PENDING_RELEASE))
+        .and_then(|file| file.take(128).read_to_string(&mut version))
+        .is_ok()
+        && version == current
+}
+
+fn cached_notes(cache: &Path, current: &str) -> Option<ReleaseNotes> {
+    let mut bytes = Vec::new();
+    File::open(cache.join(NOTES_CACHE))
+        .ok()?
+        .take(MAX_RESPONSE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() > MAX_RESPONSE_BYTES {
+        return None;
+    }
+    let notes: ReleaseNotes = serde_json::from_slice(&bytes).ok()?;
+    (notes.version == current).then_some(notes)
+}
+
+// For upgrades from clients that did not cache the body. Never substitute the
+// latest release for the installed version, even if another update is available.
+fn matching_notes(bytes: &[u8], current: &str) -> Result<ReleaseNotes, String> {
+    let releases: Vec<ReleasePayload> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let version = Version::parse(current).map_err(|e| e.to_string())?;
+    let release = releases
+        .into_iter()
+        .find(|r| {
+            !r.draft && !r.prerelease && parse_release_tag(&r.tag_name).is_ok_and(|v| v == version)
+        })
+        .ok_or("No matching published release")?;
+    Ok(ReleaseNotes {
+        version: current.to_owned(),
+        body: release.body.unwrap_or_default(),
+    })
+}
+
+fn load_notes(
+    cache: &Path,
+    current: &str,
+    fetch: impl FnOnce() -> Result<Vec<u8>, String>,
+) -> Result<Option<ReleaseNotes>, String> {
+    if !pending_version(cache, current) {
+        return Ok(None);
+    }
+    let notes = match cached_notes(cache, current) {
+        Some(notes) => notes,
+        None => matching_notes(&fetch()?, current)?,
+    };
+    if notes.body.trim().is_empty() {
+        acknowledge_notes(cache, current)?;
+        return Ok(None);
+    }
+    Ok(Some(notes))
+}
+
+pub fn pending_notes(cache: &Path, current: &str) -> Result<Option<ReleaseNotes>, String> {
+    load_notes(cache, current, || {
+        network::fetch_https(
+            "api.github.com",
+            &format!("/repos{REPOSITORY}/releases?per_page=10"),
+            "application/vnd.github+json",
+            2 * 1024 * 1024,
+        )
+    })
+}
+
+pub fn acknowledge_notes(cache: &Path, current: &str) -> Result<(), String> {
+    if pending_version(cache, current) {
+        fs::remove_file(cache.join(PENDING_RELEASE)).map_err(|e| e.to_string())?;
+        let _ = fs::remove_file(cache.join(NOTES_CACHE));
+    }
+    Ok(())
 }
 
 pub fn latest(cache: &Path) -> Result<Option<Package>, String> {
@@ -269,6 +372,7 @@ mod tests {
         ReleasePayload {
             tag_name: tag_name.to_owned(),
             name: Some("Stable release".to_owned()),
+            body: Some("  Release description\n".to_owned()),
             draft: false,
             prerelease: false,
             assets: Vec::new(),
@@ -335,9 +439,75 @@ mod tests {
         }
         fs::write(&package.path, b"abc").unwrap();
         package.download(|_| {}).unwrap();
+        package.cache_release_notes().unwrap();
+        let offline = || panic!("No GitHub request expected");
+        // Download or launch failure must not be mistaken for an installed upgrade.
+        assert!(load_notes(&folder, "2.1.9", offline).unwrap().is_none());
+        fs::write(folder.join(PENDING_RELEASE), "2.1.9").unwrap();
+        assert!(load_notes(&folder, "2.1.8", offline).unwrap().is_none());
+        let notes = load_notes(&folder, "2.1.9", offline).unwrap().unwrap();
+        assert_eq!(notes.body, "Release description");
+        acknowledge_notes(&folder, "2.1.9").unwrap();
+        assert!(load_notes(&folder, "2.1.9", offline).unwrap().is_none());
         release.assets[0].browser_download_url = "https://example.org/fake.exe".into();
         assert!(Package::select(&release, "2.1.8", &folder).is_err());
         fs::remove_file(package.path).unwrap();
+        fs::remove_dir(folder).unwrap();
+    }
+
+    #[test]
+    fn legacy_upgrade_retries_offline_and_matches_only_installed_stable_version() {
+        let folder = std::env::temp_dir().join(format!("hd2-notes-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(PENDING_RELEASE), "2.1.9").unwrap();
+        fs::write(
+            folder.join(NOTES_CACHE),
+            br#"{"version":"2.1.8","body":"old"}"#,
+        )
+        .unwrap();
+        assert!(load_notes(&folder, "2.1.9", || Err("offline".into())).is_err());
+        assert!(load_notes(&folder, "2.1.9", || Ok(br#"[
+            {"tag_name":"v2.1.10","body":"newer"},
+            {"tag_name":"v2.1.9","draft":true},
+            {"tag_name":"v.2.1.9","prerelease":true}
+        ]"#
+        .to_vec()))
+        .is_err());
+        fs::write(folder.join(NOTES_CACHE), vec![0; MAX_RESPONSE_BYTES + 1]).unwrap();
+        let notes = load_notes(&folder, "2.1.9", || {
+            Ok(br#"[
+            {"tag_name":"v2.1.10","body":"newer"},
+            {"tag_name":"v.2.1.9","body":"correct"}
+        ]"#
+            .to_vec())
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(notes.body, "correct");
+        assert!(pending_version(&folder, "2.1.9"));
+        for body in ["null", r#""  ""#] {
+            fs::write(folder.join(PENDING_RELEASE), "2.1.9").unwrap();
+            let json = format!(r#"[{{"tag_name":"v2.1.9","body":{body}}}]"#);
+            assert!(load_notes(&folder, "2.1.9", || Ok(json.into_bytes()))
+                .unwrap()
+                .is_none());
+            assert!(!pending_version(&folder, "2.1.9"));
+        }
+        fs::remove_dir(folder).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires GitHub releases API"]
+    fn public_release_notes_match_latest_stable_version() {
+        let release = fetch_latest_release().unwrap();
+        let current = parse_release_tag(&release.tag_name).unwrap().to_string();
+        let folder = std::env::temp_dir().join(format!("hd2-public-notes-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(PENDING_RELEASE), &current).unwrap();
+        let notes = pending_notes(&folder, &current).unwrap().unwrap();
+        assert_eq!(notes.version, current);
+        assert!(!notes.body.trim().is_empty());
+        acknowledge_notes(&folder, &current).unwrap();
         fs::remove_dir(folder).unwrap();
     }
 

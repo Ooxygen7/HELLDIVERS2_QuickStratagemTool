@@ -25,11 +25,13 @@
 
     onGlobalKeyDown: (callback) => subscribe("global-keydown", callback),
     onGlobalMouseDown: (callback) => subscribe("global-mousedown", callback),
+    onGlobalGamepad: (callback) => subscribe("global-gamepad", callback),
     onGlobalWheel: (callback) => subscribe("global-wheel", callback),
     onQuitRequested: (callback) => subscribe("quit-requested", callback),
     setGlobalInputFilter: (config, captureAll) => invoke("set_global_input_filter", { config, captureAll }),
     getInputDiagnostics: () => invoke("get_input_diagnostics"),
     onNativeShortcut: (callback) => subscribe("native-shortcut", callback),
+    onWheelBindingError: (callback) => subscribe("wheel-binding-error", callback),
     onShortcutPauseChanged: (callback) => subscribe("shortcut-pause-changed", callback),
     onNativeMacroStarted: (callback) => subscribe("native-macro-started", callback),
     onNativeMacroFinished: (callback) => subscribe("native-macro-finished", callback),
@@ -64,6 +66,7 @@
     onShowToast: (callback) => subscribe("show-toast", callback),
 
     takeStartupStarReminder: () => invoke("take_startup_star_reminder"),
+    takeElevationReminder: () => invoke("take_elevation_reminder"),
     beginFirstNotice: () => invoke("begin_first_notice"),
     confirmFirstNotice: () => invoke("confirm_first_notice"),
     dismissStarReminders: () => invoke("dismiss_star_reminders"),
@@ -77,6 +80,8 @@
 
     getAppVersion: () => invoke("get_app_version"),
     checkForUpdates: () => invoke("check_for_updates"),
+    pendingReleaseNotes: () => invoke("pending_release_notes"),
+    acknowledgeReleaseNotes: () => invoke("acknowledge_release_notes"),
     loadCachedStratagemCatalog: () => invoke("load_cached_stratagem_catalog"),
     checkStratagemCatalogUpdates: () => invoke("check_stratagem_catalog_updates"),
     onUpdateProgress: (callback) => subscribe("update-progress", callback),

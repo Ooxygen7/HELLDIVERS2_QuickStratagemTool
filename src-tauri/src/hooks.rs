@@ -8,18 +8,19 @@ use std::{
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::{
     Foundation::{LPARAM, LRESULT, WPARAM},
     System::Threading::GetCurrentThreadId,
     UI::{
+        Accessibility::{SetWinEventHook, UnhookWinEvent},
         Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState},
         WindowsAndMessaging::{
             CallNextHookEx, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
-            UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, WH_KEYBOARD_LL,
-            WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MBUTTONUP,
-            WM_MOUSEWHEEL, WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN,
-            WM_XBUTTONUP,
+            UnhookWindowsHookEx, EVENT_SYSTEM_FOREGROUND, HC_ACTION, KBDLLHOOKSTRUCT, MSG,
+            MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT, WM_KEYDOWN,
+            WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+            WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
         },
     },
 };
@@ -76,6 +77,7 @@ const MAX_CHORD_KEYS: usize = 8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct InputFilter {
+    gamepad: u32,
     keys: [u64; 4],
     mouse: u8,
     wheel: bool,
@@ -83,6 +85,7 @@ struct InputFilter {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct PressedInputs {
+    gamepad: u32,
     keys: [u64; 4],
     mouse: u8,
 }
@@ -94,6 +97,7 @@ impl PressedInputs {
             .zip(required.keys)
             .all(|(held, expected)| held & expected == expected)
             && self.mouse & required.mouse == required.mouse
+            && self.gamepad & required.gamepad == required.gamepad
     }
 }
 
@@ -106,6 +110,7 @@ struct GlobalInputPayload {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InputSource {
+    Gamepad,
     Keyboard,
     Mouse,
     Wheel,
@@ -136,6 +141,18 @@ pub struct ShortcutConfig {
     overlay_up: Option<String>,
     overlay_down: Option<String>,
     overlay_exec: Option<String>,
+    pub radial_hotkey: Option<String>,
+    #[serde(default)]
+    radial_lock_camera: bool,
+    #[serde(default)]
+    radial_slots: Vec<RadialSlot>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RadialSlot {
+    live_type: u64,
+    payload: input::MacroPayload,
 }
 
 #[derive(Debug, Deserialize)]
@@ -175,6 +192,8 @@ struct ShortcutState {
     overlay_up: Option<&'static str>,
     overlay_down: Option<&'static str>,
     overlay_exec: Option<&'static str>,
+    radial_hotkey: Option<&'static str>,
+    radial_slots: Vec<(u64, Arc<input::PreparedMacro>)>,
     calibration: InputFilter,
     triggers: InputFilter,
 }
@@ -266,6 +285,8 @@ pub fn start(app: AppHandle) -> Result<(), String> {
 }
 
 pub fn stop() {
+    crate::gamepad::stop();
+    crate::radial::cancel();
     if let Some(sender) = EVENT_SENDER.get() {
         // The sender is bounded, so a best-effort try_send could lose the only
         // shutdown marker when the queue is full and leave the worker blocked
@@ -273,6 +294,7 @@ pub fn stop() {
         // guarantees orderly termination and provides natural backpressure.
         let _ = sender.send(InputEvent::Shutdown);
     }
+    crate::radial::shutdown();
     let thread_id = HOOK_THREAD_ID.swap(0, Ordering::AcqRel);
     if thread_id != 0 {
         // SAFETY: `thread_id` was published by the hook thread from
@@ -284,6 +306,7 @@ pub fn stop() {
 }
 
 pub fn configure(config: ShortcutConfig, capture_all: bool) -> Result<ShortcutPause, String> {
+    let camera_lock = config.radial_lock_camera;
     let mut state = ShortcutState::build(config)?;
     let trigger_filter = state.triggers;
     let calibration_filter = state.calibration;
@@ -295,6 +318,14 @@ pub fn configure(config: ShortcutConfig, capture_all: bool) -> Result<ShortcutPa
     // edge can never be matched against a half-old, half-new shortcut table.
     // The frontend ignores these transitional raw events unless it is actively
     // recording a binding. The writer lock prevents overlapping snapshots.
+    let wheel_pad = state
+        .radial_hotkey
+        .and_then(crate::gamepad::button)
+        .map_or(0, |(_, bit)| bit);
+    crate::gamepad::configure(
+        trigger_filter.gamepad | calibration_filter.gamepad | wheel_pad,
+        capture_all,
+    )?;
     let was_capturing_all = forwards_all_inputs();
     CAPTURE_ALL_INPUTS.store(true, Ordering::Release);
     let mut current = shortcut_state()
@@ -306,6 +337,15 @@ pub fn configure(config: ShortcutConfig, capture_all: bool) -> Result<ShortcutPa
         state.pause.revision += 1;
     }
     let pause = state.pause;
+    if capture_all || state.radial_hotkey != current.radial_hotkey {
+        crate::radial::cancel();
+    }
+    crate::radial::set_camera_lock(camera_lock);
+    crate::radial::set_binding(
+        state
+            .radial_hotkey
+            .filter(|_| !capture_all && !state.pause.paused),
+    );
     *current = state;
     for (destination, value) in KEY_FILTER.iter().zip(trigger_filter.keys) {
         destination.store(value, Ordering::Release);
@@ -428,6 +468,37 @@ impl ShortcutState {
         }
         state.ocr_hotkey = parse_optional_shortcut(config.ocr_hotkey, "OCR")?;
         if config.overlay_visible {
+            state.radial_hotkey = parse_optional_shortcut(config.radial_hotkey, "wheel hold")?;
+            if state.radial_hotkey.is_some_and(|key| {
+                (input::filter_virtual_key(key).is_none() && crate::gamepad::button(key).is_none())
+                    || matches!(
+                        key,
+                        "Escape"
+                            | "F12"
+                            | "NumpadEnter"
+                            | "ControlLeft"
+                            | "ControlRight"
+                            | "AltLeft"
+                            | "AltRight"
+                            | "ShiftLeft"
+                            | "ShiftRight"
+                            | "MetaLeft"
+                            | "MetaRight"
+                    )
+            }) || config.radial_slots.len() > 256
+            {
+                return Err("Invalid radial menu binding or slot count".into());
+            }
+            if state.radial_hotkey.is_some() {
+                for slot in config.radial_slots {
+                    if (1..1_000_000_000).contains(&slot.live_type) {
+                        state.radial_slots.push((
+                            slot.live_type,
+                            Arc::new(input::prepare_macro(&slot.payload)?),
+                        ));
+                    }
+                }
+            }
             state.overlay_exec = parse_optional_shortcut(config.overlay_exec, "overlay execute")?;
             state.overlay_up = parse_optional_shortcut(config.overlay_up, "overlay up")?;
             state.overlay_down = parse_optional_shortcut(config.overlay_down, "overlay down")?;
@@ -449,6 +520,9 @@ impl ShortcutState {
 
     fn route(&self, key: &str, pressed: PressedInputs) -> Option<RoutedShortcut> {
         if self.pause.paused {
+            return None;
+        }
+        if self.radial_hotkey == Some(key) {
             return None;
         }
         let mut best_chord: Option<&NativeMacro> = None;
@@ -498,6 +572,7 @@ impl InputFilter {
         for (destination, value) in self.keys.iter_mut().zip(other.keys) {
             *destination |= value;
         }
+        self.gamepad |= other.gamepad;
         self.mouse |= other.mouse;
         self.wheel |= other.wheel;
     }
@@ -556,6 +631,11 @@ fn add_required_input(
     calibration: &mut InputFilter,
     key: &str,
 ) -> Result<(), String> {
+    if let Some((_, bit)) = crate::gamepad::button(key) {
+        required.gamepad |= bit;
+        calibration.gamepad |= bit;
+        return Ok(());
+    }
     match key {
         "MouseMiddle" => {
             required.mouse |= FILTER_MOUSE_MIDDLE;
@@ -606,8 +686,12 @@ fn canonical_key_name(value: &str) -> Option<&'static str> {
         "WheelUp" => Some("WheelUp"),
         "WheelDown" => Some("WheelDown"),
         "NumpadEnter" => Some("NumpadEnter"),
-        name => input::filter_virtual_key(name)
-            .and_then(|virtual_key| key_name(u32::from(virtual_key), 0, 0)),
+        name => crate::gamepad::button(name)
+            .map(|(key, _)| key)
+            .or_else(|| {
+                input::filter_virtual_key(name)
+                    .and_then(|virtual_key| key_name(u32::from(virtual_key), 0, 0))
+            }),
     }
 }
 
@@ -621,6 +705,10 @@ fn build_filter(keys: &[String]) -> Result<InputFilter, String> {
 }
 
 fn insert_filter_name(filter: &mut InputFilter, name: &str) -> Result<(), String> {
+    if let Some((_, bit)) = crate::gamepad::button(name) {
+        filter.gamepad |= bit;
+        return Ok(());
+    }
     match name {
         "MouseMiddle" => filter.mouse |= FILTER_MOUSE_MIDDLE,
         "MouseSide1" => filter.mouse |= FILTER_MOUSE_SIDE1,
@@ -808,6 +896,7 @@ fn snapshot_pressed_inputs() -> PressedInputs {
     for (destination, source) in snapshot.keys.iter_mut().zip(&PRESSED_KEYS) {
         *destination = source.load(Ordering::Acquire);
     }
+    snapshot.gamepad = crate::gamepad::pressed();
     snapshot.mouse = PRESSED_MOUSE.load(Ordering::Acquire);
     snapshot
 }
@@ -935,6 +1024,11 @@ fn global_input_payload(key: &'static str, snapshot: PressedInputs) -> GlobalInp
             pressed_inputs.push(name);
         }
     }
+    for &(name, bit) in crate::gamepad::BUTTONS {
+        if snapshot.gamepad & bit != 0 {
+            pressed_inputs.push(name);
+        }
+    }
     // Keep the edge that caused this event last. The frontend treats that
     // final key as the chord trigger while all preceding keys are requirements.
     pressed_inputs.retain(|pressed| *pressed != key);
@@ -943,6 +1037,22 @@ fn global_input_payload(key: &'static str, snapshot: PressedInputs) -> GlobalInp
         key,
         pressed_inputs,
     }
+}
+
+pub fn gamepad_edge(key: &'static str, buttons: u32, recording: bool) {
+    if recording != forwards_all_inputs() {
+        return;
+    }
+    let mut pressed = snapshot_pressed_inputs();
+    // Use the buttons on the originating pad only. During recording, Enter
+    // and Escape finish or cancel the chord through the existing UI path.
+    pressed.gamepad = buttons;
+    queue_event(InputEvent::Edge(InputEdge {
+        key,
+        pressed,
+        source: InputSource::Gamepad,
+        captured_for_binding: recording,
+    }));
 }
 
 fn forward_events(app: AppHandle, receiver: mpsc::Receiver<InputEvent>) {
@@ -967,14 +1077,20 @@ fn forward_events(app: AppHandle, receiver: mpsc::Receiver<InputEvent>) {
                     .write()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 if let Some(pause) = state.toggle_pause_for(edge.key) {
+                    crate::radial::set_binding(state.radial_hotkey.filter(|_| !pause.paused));
                     if pause.paused {
+                        crate::radial::cancel();
                         input::cancel_current();
                     }
                     drop(state);
                     let _ = app.emit_to("main", "shortcut-pause-changed", pause);
                     continue;
                 }
-                let routed = state.route(edge.key, edge.pressed);
+                let routed = if crate::radial::active() {
+                    None
+                } else {
+                    state.route(edge.key, edge.pressed)
+                };
                 drop(state);
                 match routed {
                     Some(RoutedShortcut::Macro(binding)) => {
@@ -1001,6 +1117,7 @@ fn forward_events(app: AppHandle, receiver: mpsc::Receiver<InputEvent>) {
 
 fn emit_binding_edge(app: &AppHandle, edge: InputEdge) -> tauri::Result<()> {
     let event = match edge.source {
+        InputSource::Gamepad => "global-gamepad",
         InputSource::Keyboard => "global-keydown",
         InputSource::Mouse => "global-mousedown",
         InputSource::Wheel => "global-wheel",
@@ -1009,24 +1126,60 @@ fn emit_binding_edge(app: &AppHandle, edge: InputEdge) -> tauri::Result<()> {
 }
 
 fn start_native_macro(app: &AppHandle, binding: NativeMacro) {
+    run_native_macro(app, binding.prepared, binding.overlay_index, None);
+}
+
+pub(crate) fn wheel_key() -> Option<&'static str> {
+    shortcut_state().read().ok()?.radial_hotkey
+}
+pub(crate) fn wheel_enabled(key: &str) -> bool {
+    !forwards_all_inputs()
+        && shortcut_state()
+            .read()
+            .is_ok_and(|s| !s.pause.paused && s.radial_hotkey == Some(key))
+}
+
+pub(crate) fn commit_wheel(app: &AppHandle, key: &str, id: u64, game: usize) {
+    let bridge = &app.state::<crate::AppState>().hud_bridge;
+    let Some(index) = bridge
+        .wheel_slots()
+        .and_then(|ids| ids.iter().position(|v| *v == id))
+    else {
+        return;
+    };
+    let state = shortcut_state()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if state.pause.paused || state.radial_hotkey != Some(key) || forwards_all_inputs() {
+        return;
+    }
+    if let Some((_, plan)) = state.radial_slots.iter().find(|(k, _)| *k == id) {
+        run_native_macro(app, Arc::clone(plan), index as i64, Some(game));
+    }
+}
+
+fn run_native_macro(
+    app: &AppHandle,
+    prepared: Arc<input::PreparedMacro>,
+    overlay_index: i64,
+    game: Option<usize>,
+) {
     let Ok(guard) = input::reserve() else {
         NATIVE_MACROS_SUPPRESSED.fetch_add(1, Ordering::Relaxed);
         return;
     };
     let started = NativeMacroEvent {
-        overlay_index: binding.overlay_index,
-        duration: binding.prepared.duration_ms(),
+        overlay_index,
+        duration: prepared.duration_ms(),
         error: None,
     };
     let _ = app.emit_to("main", "native-macro-started", started.clone());
 
     let worker_app = app.clone();
-    let prepared = binding.prepared;
-    let overlay_index = binding.overlay_index;
     let duration = prepared.duration_ms();
     NATIVE_MACROS_STARTED.fetch_add(1, Ordering::Relaxed);
     tauri::async_runtime::spawn_blocking(move || {
-        let error = input::execute_prepared_macro(&prepared, guard).err();
+        let error = input::execute_prepared_macro(&prepared, guard, game).err();
         LAST_MACRO_COMPLETION_AT_UNIX_MS.store(unix_time_millis(), Ordering::Relaxed);
         if let Some(error) = error.as_deref() {
             if error != "Macro was cancelled" {
@@ -1054,7 +1207,7 @@ fn unix_time_millis() -> u64 {
         .unwrap_or(0)
 }
 
-fn run_message_loop(ready_sender: mpsc::SyncSender<Result<(), String>>) {
+pub(super) fn run_message_loop(ready_sender: mpsc::SyncSender<Result<(), String>>) {
     // SAFETY: `keyboard_hook` has the required `extern "system"` ABI and a
     // process-static address. A null module handle and thread id zero are the
     // documented parameters for a process-hosted low-level global hook.
@@ -1095,6 +1248,19 @@ fn run_message_loop(ready_sender: mpsc::SyncSender<Result<(), String>>) {
         return;
     }
 
+    // SAFETY: this out-of-context callback lives for the process lifetime.
+    // Windows dispatches foreground events on this message-pumping thread.
+    let focus = unsafe {
+        SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            None,
+            Some(crate::radial::foreground_changed),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        )
+    };
     let mut message = MSG::default();
     loop {
         // SAFETY: `message` is a valid writable `MSG` for the duration of the
@@ -1107,6 +1273,10 @@ fn run_message_loop(ready_sender: mpsc::SyncSender<Result<(), String>>) {
         // GetMessageW returns 0 for WM_QUIT and -1 for an API failure. Both
         // must terminate the listener; treating -1 as BOOL(true) spins forever.
         break;
+    }
+    if !focus.is_invalid() {
+        // SAFETY: release the event hook on the registering thread.
+        let _ = unsafe { UnhookWinEvent(focus) };
     }
     HOOK_THREAD_ID.store(0, Ordering::Release);
 
@@ -1141,6 +1311,10 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
                 .unwrap_or(event.vkCode);
             if let Some(key) = key_name(resolved_vk, event.scanCode, event.flags.0) {
                 let state_code = pressed_state_code(key, event.vkCode);
+                let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+                if crate::radial::key_edge(key, state_code, down) {
+                    return LRESULT(1);
+                }
                 match wparam.0 as u32 {
                     WM_KEYUP | WM_SYSKEYUP => mark_key_released(state_code),
                     WM_KEYDOWN | WM_SYSKEYDOWN => {
@@ -1195,6 +1369,7 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
             EXTERNAL_INJECTED_EVENTS_ACCEPTED.fetch_add(1, Ordering::Relaxed);
         }
         match wparam.0 as u32 {
+            WM_MOUSEMOVE if crate::radial::mouse_move(event.pt) => return LRESULT(1),
             WM_MBUTTONDOWN => {
                 reconcile_current_mouse_before_down(
                     FILTER_MOUSE_MIDDLE,
@@ -1571,6 +1746,9 @@ mod tests {
         ShortcutConfig {
             macros,
             pause_hotkey: None,
+            radial_hotkey: None,
+            radial_lock_camera: false,
+            radial_slots: Vec::new(),
             ocr_hotkey: ocr_hotkey.map(str::to_owned),
             overlay_visible,
             overlay_up: None,
@@ -1594,6 +1772,54 @@ mod tests {
             Some(RoutedShortcut::Macro(binding)) => Some(binding.overlay_index),
             Some(RoutedShortcut::Action(_)) | None => None,
         }
+    }
+
+    #[test]
+    fn gamepad_shortcuts_route_chords_actions_and_pause() {
+        let mut config = shortcut_config(
+            vec![
+                macro_binding("PadLB+PadA", 1),
+                macro_binding("PadLB+KeyK", 2),
+                macro_binding("ShiftLeft+PadX", 3),
+            ],
+            Some("PadY"),
+            true,
+            Some("PadA"),
+        );
+        config.pause_hotkey = Some("PadStart".into());
+        config.overlay_down = Some("PadDown".into());
+        config.radial_hotkey = Some("PadRS".into());
+        let mut state = ShortcutState::build(config).unwrap();
+        let held = pressed_inputs(&["PadLB", "PadA"]);
+        assert_eq!(state.calibration.gamepad, 0x100);
+        assert_eq!(routed_macro_index(state.route("PadA", held)), Some(1));
+        assert_eq!(routed_macro_index(state.route("KeyK", held)), Some(2));
+        assert_eq!(
+            routed_macro_index(state.route("PadX", pressed_inputs(&["ShiftLeft"]))),
+            Some(3)
+        );
+        assert_eq!(
+            global_input_payload("PadA", held).pressed_inputs,
+            ["PadLB", "PadA"]
+        );
+        assert!(matches!(
+            state.route("PadA", pressed_inputs(&[])),
+            Some(RoutedShortcut::Action("overlay-exec"))
+        ));
+        assert!(matches!(
+            state.route("PadY", held),
+            Some(RoutedShortcut::Action("ocr"))
+        ));
+        assert!(matches!(
+            state.route("PadDown", held),
+            Some(RoutedShortcut::Action("overlay-down"))
+        ));
+        assert!(state.route("PadRS", held).is_none());
+        assert!(state.toggle_pause_for("PadStart").unwrap().paused);
+        assert!(state.route("PadA", held).is_none());
+        assert!(!state.toggle_pause_for("PadStart").unwrap().paused);
+        assert!(parse_shortcut_chord("PadA+PadA").is_err());
+        assert!(parse_shortcut_chord("PadGuide").is_err());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Manager,
+    AppHandle,
 };
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
@@ -18,12 +18,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .tooltip("HD2 Macro Terminal")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
-            }
+            "show" => crate::windows::show_main(app),
             "quit" => {
                 let _ = crate::request_exit_from_tray(app);
             }

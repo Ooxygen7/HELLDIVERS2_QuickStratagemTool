@@ -2776,6 +2776,65 @@
       },
       "enabled": true,
       "order": 100
+    },
+    {
+      "id": "wpn_stone_burner",
+      "grp": "support",
+      "name": {
+        "zh": "BOM-30 石焚器",
+        "en": "BOM-30 Stone_Burner"
+      },
+      "aliases": [
+        "石焚器",
+        "Stone Burner",
+        "CarryableBombSting"
+      ],
+      "ocr": [
+        "石焚器"
+      ],
+      "seq": [
+        "S",
+        "D",
+        "W",
+        "S",
+        "S"
+      ],
+      "icon": {
+        "kind": "bundled",
+        "value": "Stone_Burner_Stratagem_Icon_Background.svg"
+      },
+      "enabled": true,
+      "order": 101
+    },
+    {
+      "id": "wpn_shield_piercer",
+      "grp": "support",
+      "name": {
+        "zh": "DI-2 破盾器",
+        "en": "DI-2_Shield_Piercer"
+      },
+      "aliases": [
+        "破盾器",
+        "Shield Piercer",
+        "Piercer_Rifle_Sting"
+      ],
+      "ocr": [
+        "破盾器"
+      ],
+      "seq": [
+        "S",
+        "W",
+        "A",
+        "D",
+        "S",
+        "W"
+      ],
+      "icon": {
+        "kind": "bundled",
+        "value": "Shield_Piercer_Stratagem_Icon_Background.svg"
+      },
+      "enabled": true,
+      "order": 102
     }
   ]
 }

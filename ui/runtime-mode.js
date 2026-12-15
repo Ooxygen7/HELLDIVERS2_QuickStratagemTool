@@ -48,14 +48,14 @@
     function sizeMiniWindow() {
         // Settings and blocking dialogs share the same expanded native window.
         // Collapse only after the last one closes. Serialize native resize calls.
-        const panels = [...document.querySelectorAll('.modal-overlay')];
+        const panels = [...document.querySelectorAll('.modal-overlay, #release-notes-dialog')];
         let applied, resizing = false;
         async function sync() {
             if (resizing) return;
             resizing = true;
             try {
                 for (;;) {
-                    const expanded = panels.some(panel => panel.classList.contains('active'));
+                    const expanded = panels.some(panel => panel.open || panel.classList.contains('active'));
                     if (applied === expanded) break;
                     await window.electronAPI.sizeMdl3Window(expanded);
                     applied = expanded;
@@ -65,7 +65,7 @@
             } finally { resizing = false; }
         }
         const observer = new MutationObserver(sync);
-        panels.forEach(panel => observer.observe(panel, {attributes: true, attributeFilter: ['class']}));
+        panels.forEach(panel => observer.observe(panel, {attributes: true, attributeFilter: ['class', 'open']}));
         void sync();
     }
     window.hd2RuntimeMode = Object.freeze({ choose, sizeMiniWindow, normalizeStartupMode });

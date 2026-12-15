@@ -171,6 +171,7 @@ namespace Hd2.Setup
                         Relocation.Finish(directory);
                         launchDirectory = directory;
                     }
+                    RecordAutomaticUpgrade(mode, options, installed.Version);
                 }
                 return code;
             };
@@ -187,6 +188,33 @@ namespace Hd2.Setup
             }
             return Shell.Show(mode, location, installed.Version, Product.Version, defaultDesktop,
                 (p, d, purge) => Task.Run(() => perform(p, d, purge)), mode == SetupMode.Uninstall ? null : launch);
+        }
+
+        // Only the new installer knows whether replacement actually succeeded.
+        // Older clients already pass HD2_UPDATE_PARENT but have no notes cache.
+        private static void RecordAutomaticUpgrade(SetupMode mode, Options options, string previous)
+        {
+            try
+            {
+                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (string.IsNullOrEmpty(local)) return;
+                string directory = Path.Combine(local, Product.Identifier, "updates");
+                string pending = Path.Combine(directory, "pending-release.txt");
+                int parent;
+                Version from;
+                if (mode == SetupMode.Upgrade && options.Silent && options.Update &&
+                    int.TryParse(Environment.GetEnvironmentVariable("HD2_UPDATE_PARENT"), out parent) && parent > 0 &&
+                    Version.TryParse(previous, out from) && from < new Version(Product.Version))
+                {
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllText(pending, Product.Version);
+                }
+                else if (File.Exists(pending)) File.Delete(pending);
+            }
+            // An optional notification must never turn a successful install into a failure.
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (System.Security.SecurityException) { }
         }
 
         internal static bool ResolveDirectory(string value, out string path)
