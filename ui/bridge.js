@@ -38,7 +38,7 @@
 
     toggleOverlay: () => invoke("toggle_overlay"),
     selectRuntimeMode: (mode) => invoke("select_runtime_mode", { mode }),
-    sizeMdl3Window: (expanded) => invoke("size_mdl3_window", { expanded }),
+    sizeMdl3Window: (expanded, releaseNotes = false) => invoke("size_mdl3_window", { expanded, releaseNotes }),
     lockOverlay: () => invoke("lock_overlay"),
     unlockOverlay: () => invoke("unlock_overlay"),
     resizeOverlay: (width, height) => invoke("resize_overlay", { width, height }),

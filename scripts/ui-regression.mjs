@@ -264,6 +264,35 @@ assert.deepEqual(
   "focused-window keyboard capture must preserve held keys for chord binding",
 );
 assert.equal(domBindingInputFromCode("NotAKey", domPressedKeys), null);
+{
+  const capture = vm.createContext({
+    ...context.helpers, bindingFilterTransition: false, bindingTarget: null,
+    renderMainList() {}, settleBindingTransition: action => action(),
+    saveInput(key) { capture.saved = key; capture.bindingTarget = null; },
+    cancelBinding() { capture.bindingTarget = null; },
+  });
+  vm.runInContext(indexSource.slice(indexSource.indexOf("function captureBindingInput("),
+    indexSource.indexOf("window.addEventListener('blur'", indexSource.indexOf("function captureBindingInput(")))
+    + indexSource.slice(indexSource.indexOf("function formatSingleDisplayKey("), indexSource.indexOf("function currentTriggerLoadout(")), capture);
+  function record(target, ...inputs) {
+    capture.saved = null;
+    capture.bindingTarget = target;
+    for (const input of inputs) capture.captureBindingInput(input);
+    return capture.saved;
+  }
+  const macro = (...keys) => record({type:"macro", chordKeys:[]}, ...keys);
+  for (const enter of ["Enter", "NumpadEnter"]) {
+    assert.equal(macro("Digit4", enter), "Digit4");
+    assert.equal(macro({key:"KeyK",pressedInputs:["ControlLeft","KeyK"]}, enter), "ControlLeft+KeyK");
+    assert.equal(macro("MouseSide1", enter), "MouseSide1");
+    assert.equal(macro("WheelDown", enter), "WheelDown");
+    assert.equal(macro("NumpadEnter", enter), "NumpadEnter");
+    assert.equal(record({type:"setting",key:"pauseHotkey"}, enter), enter);
+  }
+  assert.equal(macro("Enter"), null);
+  assert.equal(macro("F6","Escape"), null);
+  assert.equal(capture.formatDisplayKey("NumpadEnter"), "Num↵");
+}
 assert.equal(escapeHtml('<img src=x onerror="boom">'), "&lt;img src=x onerror=&quot;boom&quot;&gt;");
 assert.equal(safeImageSource("Machine_Gun_Stratagem_Icon.svg"), "Machine_Gun_Stratagem_Icon.svg");
 assert.equal(safeImageSource("javascript:alert(1)"), "empty-image");
@@ -588,10 +617,14 @@ for (const lang of ["zh-CN", "en"]) {
     return nodes.get(id);
   }
   const dialog = byId("release-notes-dialog");
-  let pending = null, acknowledged = 0, finished = false;
+  let pending = null, acknowledged = 0, finished = false, expand;
+  const sizes = [];
   const context = {
     document: { documentElement: {lang}, getElementById: byId, querySelector: () => null, createElement: element },
-    window: { electronAPI: {
+    window: { hd2RuntimeMode: { setReleaseNotesVisible(visible) {
+      sizes.push(visible);
+      if (visible) return new Promise(resolve => { expand = resolve; });
+    } }, electronAPI: {
       pendingReleaseNotes: async () => pending,
       acknowledgeReleaseNotes: async () => { assert.ok(dialog.open); acknowledged++; },
     } },
@@ -599,10 +632,16 @@ for (const lang of ["zh-CN", "en"]) {
   vm.runInNewContext(readUiFile("app-update.js"), context);
   const {showReleaseNotes} = context.window.hd2AppUpdate;
   await showReleaseNotes();
+  assert.deepEqual(sizes, []);
   assert.equal(acknowledged, 0);
   assert.ok(!dialog.open);
   pending = {version:"2.3.4", body:"## Changes\r\n- First\n- <img src=x onerror=alert(1)>"};
   const showing = showReleaseNotes().then(() => { finished = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sizes, [true]);
+  assert.ok(!dialog.open, "do not open in the mini window while expansion is pending");
+  assert.equal(acknowledged, 0);
+  expand();
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(dialog.open);
   assert.equal(acknowledged, 1);
@@ -615,6 +654,7 @@ for (const lang of ["zh-CN", "en"]) {
   assert.equal(list.children[1].innerHTML, undefined);
   byId("release-notes-close").onclick();
   await showing;
+  assert.deepEqual(sizes, [true, false]);
   assert.equal(dialog.open, false);
   assert.equal(finished, true);
 }

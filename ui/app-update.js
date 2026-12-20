@@ -82,10 +82,7 @@
         body.scrollTop = 0;
     }
 
-    async function showReleaseNotes() {
-        const notes = await window.electronAPI.pendingReleaseNotes();
-        if (!notes?.body?.trim()) return;
-        // A legacy upgrade can finish fetching while the user is in settings.
+    async function waitForPanels() {
         if (document.querySelector('.modal-overlay.active')) {
             await new Promise(resolve => {
                 const observer = new MutationObserver(() => {
@@ -97,6 +94,23 @@
                     observer.observe(panel, {attributes:true, attributeFilter:['class']}));
             });
         }
+    }
+
+    async function showReleaseNotes() {
+        const notes = await window.electronAPI.pendingReleaseNotes();
+        if (!notes?.body?.trim()) return;
+        // A legacy upgrade can finish fetching while the user is in settings.
+        await waitForPanels();
+        try {
+            await window.hd2RuntimeMode.setReleaseNotesVisible(true);
+            await waitForPanels();
+            await presentReleaseNotes(notes);
+        } finally {
+            await window.hd2RuntimeMode.setReleaseNotesVisible(false);
+        }
+    }
+
+    async function presentReleaseNotes(notes) {
         const zh = document.documentElement.lang !== 'en';
         const dialog = document.getElementById('release-notes-dialog');
         const close = document.getElementById('release-notes-close');

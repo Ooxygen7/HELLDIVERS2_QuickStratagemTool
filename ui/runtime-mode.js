@@ -45,28 +45,31 @@
         })();
         return pending;
     }
+    let syncSize, showingNotes = false;
     function sizeMiniWindow() {
-        // Settings and blocking dialogs share the same expanded native window.
-        // Collapse only after the last one closes. Serialize native resize calls.
-        const panels = [...document.querySelectorAll('.modal-overlay, #release-notes-dialog')];
-        let applied, resizing = false;
-        async function sync() {
-            if (resizing) return;
-            resizing = true;
-            try {
-                for (;;) {
-                    const expanded = panels.some(panel => panel.open || panel.classList.contains('active'));
-                    if (applied === expanded) break;
-                    await window.electronAPI.sizeMdl3Window(expanded);
-                    applied = expanded;
-                }
-            } catch (error) {
-                console.error('Cannot size the MDL3 window:', error);
-            } finally { resizing = false; }
-        }
-        const observer = new MutationObserver(sync);
-        panels.forEach(panel => observer.observe(panel, {attributes: true, attributeFilter: ['class', 'open']}));
-        void sync();
+        const panels = [...document.querySelectorAll('.modal-overlay')];
+        let applied, pendingResize = Promise.resolve();
+        // Serialize the initial collapse, settings and release notes. A caller
+        // waiting for expansion must also wait for any resize already in flight.
+        syncSize = () => {
+            pendingResize = pendingResize.then(async () => {
+                const panelOpen = panels.some(panel => panel.classList.contains('active'));
+                const target = showingNotes ? 'notes' : panelOpen ? 'settings' : 'mini';
+                if (target === applied) return;
+                await window.electronAPI.sizeMdl3Window(target !== 'mini', target === 'notes');
+                applied = target;
+            }).catch(error => console.error('Cannot size the MDL3 window:', error));
+            return pendingResize;
+        };
+        const observer = new MutationObserver(syncSize);
+        panels.forEach(panel => observer.observe(panel, {attributes: true, attributeFilter: ['class']}));
+        void syncSize();
     }
-    window.hd2RuntimeMode = Object.freeze({ choose, sizeMiniWindow, normalizeStartupMode });
+    async function setReleaseNotesVisible(visible) {
+        if (!syncSize) return; // OCR keeps its normal window size.
+        showingNotes = visible;
+        await syncSize();
+        if (visible) await new Promise(requestAnimationFrame);
+    }
+    window.hd2RuntimeMode = Object.freeze({ choose, sizeMiniWindow, setReleaseNotesVisible, normalizeStartupMode });
 })();
