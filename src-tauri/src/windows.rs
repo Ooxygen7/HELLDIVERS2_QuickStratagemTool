@@ -248,7 +248,11 @@ pub fn show_main(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub async fn size_mdl3_window(app: AppHandle, expanded: bool) -> Result<(), String> {
+pub async fn size_mdl3_window(
+    app: AppHandle,
+    expanded: bool,
+    release_notes: bool,
+) -> Result<(), String> {
     if crate::hud_bridge::mode(&app) != crate::hud_bridge::Mode::Mdl3 {
         return Err("Mini window requires MDL3 mode".into());
     }
@@ -274,7 +278,9 @@ pub async fn size_mdl3_window(app: AppHandle, expanded: bool) -> Result<(), Stri
                 .saturating_sub(outer.height.saturating_sub(inner.height)),
         )
         .to_logical::<f64>(scale);
-        let (width, height, min_width, min_height): (f64, f64, f64, f64) = if expanded {
+        let (width, height, min_width, min_height): (f64, f64, f64, f64) = if release_notes {
+            (800.0, 720.0, 460.0, 360.0)
+        } else if expanded {
             (640.0, 600.0, 460.0, 360.0)
         } else {
             (360.0, 196.0, 320.0, 184.0)

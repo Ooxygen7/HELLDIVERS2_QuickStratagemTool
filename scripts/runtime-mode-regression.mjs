@@ -64,4 +64,41 @@ for (const mode of ['mdl3', 'ocr']) {
     assert.equal(await retry, other);
     assert.deepEqual(fallback.calls, [mode, other]);
 }
-console.log('Runtime mode choice: prompts, automatic startup, invalid preferences, retries and native failure recovery passed.');
+// A cached announcement can arrive before the first compact resize completes.
+{
+    let onSettings, finishCollapse, settingsOpen = false;
+    const calls = [];
+    const context = {
+        document: {querySelectorAll: () => [{classList:{contains: () => settingsOpen}}]},
+        MutationObserver: class {
+            constructor(cb) { onSettings = cb; }
+            observe() {}
+        },
+        requestAnimationFrame: cb => cb(),
+        window: {electronAPI:{sizeMdl3Window(expanded, notes) {
+            calls.push([expanded, notes]);
+            if (calls.length === 1) return new Promise(resolve => { finishCollapse = resolve; });
+        }}},
+    };
+    vm.runInNewContext(source, context);
+    const ui = context.window.hd2RuntimeMode;
+    await ui.setReleaseNotesVisible(true);
+    await ui.setReleaseNotesVisible(false);
+    assert.deepEqual(calls, [], 'OCR must never resize');
+    ui.sizeMiniWindow();
+    await new Promise(resolve => setImmediate(resolve));
+    const expanded = ui.setReleaseNotesVisible(true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, [[false, false]]);
+    finishCollapse();
+    await expanded;
+    assert.deepEqual(calls, [[false, false], [true, true]]);
+    settingsOpen = true;
+    await onSettings();
+    await ui.setReleaseNotesVisible(false);
+    assert.deepEqual(calls.at(-1), [true, false], 'settings stay expanded after the announcement closes');
+    settingsOpen = false;
+    await onSettings();
+    assert.deepEqual(calls.at(-1), [false, false]);
+}
+console.log('Runtime mode choice, release notes sizing, retries and native failure recovery passed.');

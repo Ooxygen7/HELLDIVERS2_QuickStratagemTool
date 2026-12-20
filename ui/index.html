@@ -494,7 +494,7 @@
                 btnOverlay: "悬浮窗", setOverlayTitle: "悬浮窗外观", setOverlayLabel: "窗口拖动",
                 btnUnlock: "解锁", appTitle: "绝地潜兵2 战备触发器", btnSettings: "设置", btnSponsor: "赞助", btnOpenLib: "战备库",
                 emptySlot: "添加战备", clickToBind: "绑定按键", waiting: "等待输入...",
-                unboundSub: "未绑定触发键", bindSub: "键鼠按回车确认，手柄松开确认，Esc 取消", boundSub: "右键点击清除绑定",
+                unboundSub: "未绑定触发键", bindSub: "主键盘或小键盘回车确认，手柄松开确认，Esc 取消", boundSub: "右键点击清除绑定",
                 libTitle: "战备配置档案库", btnDone: "完成", dragHint: "按住拖动排序 (不改变键位)",
                 libFavoriteHint: "右键收藏或取消 · 最爱置顶",
                 cat_favorites: "最爱", libSearchResults: "搜索结果", favoriteAdd: "右键收藏", favoriteRemove: "右键取消收藏", favoriteAdded: "已加入最爱", favoriteRemoved: "已取消收藏",
@@ -545,7 +545,7 @@
                 btnOverlay: "Overlay", setOverlayTitle: "Overlay appearance", setOverlayLabel: "Window dragging",
                 btnUnlock: "Unlock overlay", appTitle: "HD2 Trigger", btnSettings: "Settings", btnSponsor: "Sponsor", btnOpenLib: "Library",
                 emptySlot: "Add stratagem", clickToBind: "Bind key", waiting: "Waiting...",
-                unboundSub: "No hotkey bound", bindSub: "Enter to confirm, release controller buttons to save, Esc to cancel", boundSub: "Right click to clear",
+                unboundSub: "No hotkey bound", bindSub: "Enter or Num Enter to confirm, release controller buttons to save, Esc to cancel", boundSub: "Right click to clear",
                 libTitle: "Stratagem library", btnDone: "Done", dragHint: "Hold and drag to reorder",
                 libFavoriteHint: "Right-click to pin a favorite",
                 cat_favorites: "Favorites", libSearchResults: "Search results", favoriteAdd: "Right-click to favorite", favoriteRemove: "Right-click to unfavorite", favoriteAdded: "Added to favorites", favoriteRemoved: "Removed from favorites",
@@ -1784,6 +1784,7 @@
         };
 
         function formatSingleDisplayKey(key) {
+            if (key === 'NumpadEnter') return 'Num↵';
             if (key.startsWith('Pad')) {
                 const direction = {PadUp: '↑', PadDown: '↓', PadLeft: '←', PadRight: '→'}[key];
                 return direction ? 'D' + direction : 'Pad ' + key.slice(3);
@@ -2698,7 +2699,8 @@
                 return true;
             }
             if (bindingTarget.type === 'macro') {
-                if (keyStr === 'Enter') {
+                // Keep Num Enter bindable as the first key of a shortcut.
+                if (keyStr === 'Enter' || (keyStr === 'NumpadEnter' && bindingTarget.chordKeys?.length)) {
                     const hotkey = normalizeHotkeyChord(bindingTarget.chordKeys || []);
                     if (hotkey) settleBindingTransition(() => saveInput(hotkey));
                     return true;
