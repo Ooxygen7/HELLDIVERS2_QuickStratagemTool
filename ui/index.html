@@ -502,7 +502,7 @@
                 setLoadout: "战备栏位", slotCount: "栏位槽数量", setMenu: "战备菜单控制", setMenuKey: "呼出战备栏按键", setMenuMode: "呼出模式", modeHold: "按住", modeToggle: "切换", directionOnly: "仅输入方向", directionOnlyOn: "开启", directionOnlyOff: "关闭",
                 setArrows: "战备指令输入键位", up: "上", down: "下", left: "左", right: "右", saveClose: "保存并关闭",
                 btnDel: "删除",
-                cat_support: "支援武器", cat_orbital: "轨道系", cat_eagle: "飞鹰系", cat_emplacement: "防御系", cat_sentry: "哨戒炮", cat_backpack: "背包", cat_vehicle: "载具", cat_mission: "任务通用",
+                cat_support: "支援武器", cat_orbital: "轨道系", cat_eagle: "飞鹰系", cat_buzzard: "秃鹫系", cat_emplacement: "防御系", cat_sentry: "哨戒炮", cat_backpack: "背包", cat_vehicle: "载具", cat_mission: "任务通用",
                 
 
                 // 提示
@@ -553,7 +553,7 @@
                 setLoadout: "Stratagem loadout", slotCount: "Loadout slots", setMenu: "Stratagem menu control", setMenuKey: "Menu key", setMenuMode: "Menu behavior", modeHold: "Hold", modeToggle: "Toggle", directionOnly: "Direction input only", directionOnlyOn: "On", directionOnlyOff: "Off",
                 setArrows: "Directional keys", up: "Up", down: "Down", left: "Left", right: "Right", saveClose: "Save and close",
                 btnDel: "Delete",
-                cat_support: "Support weapons", cat_orbital: "Orbital strikes", cat_eagle: "Eagle strikes", cat_emplacement: "Emplacements", cat_sentry: "Sentries", cat_backpack: "Backpacks", cat_vehicle: "Vehicles", cat_mission: "Mission / general",
+                cat_support: "Support weapons", cat_orbital: "Orbital strikes", cat_eagle: "Eagle strikes", cat_buzzard: "Buzzard strikes", cat_emplacement: "Emplacements", cat_sentry: "Sentries", cat_backpack: "Backpacks", cat_vehicle: "Vehicles", cat_mission: "Mission / general",
                 
 
                 // 提示
@@ -651,6 +651,9 @@
             { id:'eagle_napalm', grp:'eagle', name:{zh:'“飞鹰”凝固汽油弹空袭',en:'Eagle Napalm Airstrike'}, aliases:['飞鹰火'], ocr:['“飞鹰”凝固汽油弹空袭'],seq:['W','D','S','W'] , icon: 'Eagle_Napalm_Airstrike_Stratagem_Icon.svg'},
             { id:'eagle_110', grp:'eagle', name:{zh:'“飞鹰”110MM火箭巢',en:'Eagle 110mm Rocket Pods'}, aliases:['110', '火箭巢'],ocr:['“飞鹰”110MM火箭巢'], seq:['W','D','W','A'] , icon: 'Eagle_110mm_Rocket_Pods_Stratagem_Icon.svg'},
             { id:'eagle_500kg', grp:'eagle', name:{zh:'“飞鹰”500KG炸弹',en:'Eagle 500kg Bomb'}, aliases:['500', '500kg'],ocr:['“飞鹰”500KG炸弹'], seq:['W','D','S','S','S'], icon: 'Eagle_500kg_Bomb_Stratagem_Icon.svg' },
+
+            { id:'buzzard_napalm', grp:'eagle', name:{zh:'“秃鹫”凝固汽油弹火力网',en:'Buzzard Napalm Barrage'}, aliases:['秃鹫凝固汽油弹火力网','秃鹫燃烧弹','BomberCarpetNapalm'], ocr:['“秃鹫”凝固汽油弹火力网'], seq:['W','A','A','D','S','S'], icon:'Buzzard_Napalm_Barrage_Stratagem_Icon_Background.svg' },
+            { id:'buzzard_mini_nuke', grp:'eagle', name:{zh:'“秃鹫”迷你核打击',en:'Buzzard Mini-Nuke Strike'}, aliases:['秃鹫迷你核打击','迷你核弹','BomberNuke'], ocr:['“秃鹫”迷你核打击'], seq:['W','A','S','S','W','W'], icon:'Buzzard_Mini-Nuke_Strike_Stratagem_Icon_Background.svg' },
 
             { id:'emp_mine_ap', grp:'emplacement', name:{zh:'MD-6 反步兵雷区',en:'MD-6 Anti-Personnel Minefield'}, aliases:['反步兵地雷'],ocr:['反步兵雷区'], seq:['S','A','W','D'] , icon: 'Anti-Personnel_Minefield_Stratagem_Icon.svg'},
             { id:'emp_mine_inc', grp:'emplacement', name:{zh:'MD-I4 燃烧地雷',en:'MD-I4 Incendiary Mines'}, aliases:['燃烧地雷', '火雷'], ocr:['燃烧地雷'],seq:['S','A','A','S'] , icon: 'Incendiary_Mines_Stratagem_Icon.svg'},
@@ -995,6 +998,13 @@
         function rebuildStratagemDatabase() {
             const base = remoteCatalogItems.length ? remoteCatalogItems : defaultStratagemDB;
             stratagemDB = [...base, ...customStratagems];
+            // Pre-Buzzard caches can survive an offline app upgrade. Newer catalogs
+            // remain authoritative, including intentional removals and disables.
+            if (remoteCatalogItems.length && remoteCatalogVersion < 15) {
+                for (const item of defaultStratagemDB) {
+                    if (item.id.startsWith('buzzard_') && !base.some(s => s.id === item.id)) stratagemDB.push(item);
+                }
+            }
             ensureOcrFields(stratagemDB);
             invalidateOcrCache();
         }
@@ -2207,9 +2217,11 @@
             if (!keyword) {
                 document.getElementById('lib-search-hint').style.display = 'none';
                 appendLibraryGroup(container, lang.cat_favorites, stratagemDB.filter(s => s.enabled !== false && favorites.has(s.id)));
-                const groups =['support', 'orbital', 'eagle', 'emplacement', 'sentry', 'backpack', 'vehicle', 'mission'];
+                // Keep the catalog's existing air-strike group for older clients.
+                const libraryGroup = s => s.grp === 'eagle' && s.id.startsWith('buzzard_') ? 'buzzard' : s.grp;
+                const groups = ['support', 'orbital', 'eagle', 'buzzard', 'emplacement', 'sentry', 'backpack', 'vehicle', 'mission'];
                 groups.forEach(grp => {
-                    const items = stratagemDB.filter(s => s.enabled !== false && s.grp === grp);
+                    const items = stratagemDB.filter(s => s.enabled !== false && libraryGroup(s) === grp);
                     appendLibraryGroup(container, lang[`cat_${grp}`], items);
                 });
             } else {
@@ -2908,13 +2920,20 @@
                     const bestMatches = lineMatches.filter(match => match.normalizedTerm.length === bestLength);
                     bestMatches.forEach(match => exactMatches.push({ strat: match.strat, score: 1, firstIndex: lineIndex }));
                 } else {
-                    fuzzyLines.push(normalizedLine);
+                    fuzzyLines.push({ line: normalizedLine, firstIndex: lineIndex });
                 }
             });
 
-            const fuzzyMatches = getOcrEntries()
-                .map(entry => scoreStratagemAgainstOcr(entry, fuzzyLines))
-                .filter(match => match.score >= 0.74);
+            // One OCR row can resemble both the orbital and Buzzard napalm barrage.
+            // Rank each row independently so a weaker match cannot occupy a second slot.
+            const fuzzyMatches = fuzzyLines.flatMap(({ line, firstIndex }) => {
+                const row = [line];
+                const matches = getOcrEntries()
+                    .map(entry => scoreStratagemAgainstOcr(entry, row))
+                    .filter(match => match.score >= 0.74);
+                const best = Math.max(0, ...matches.map(match => match.score));
+                return matches.filter(match => match.score === best).map(match => ({ ...match, firstIndex }));
+            });
 
             return [...exactMatches, ...fuzzyMatches]
                 .sort((a, b) => {

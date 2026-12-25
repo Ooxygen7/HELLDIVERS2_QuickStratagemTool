@@ -599,7 +599,7 @@ async fn dismiss_star_reminders(app: AppHandle) -> Result<(), String> {
 
 // The file manager or mod manager may move the exported ZIP. Keep an
 // immutable copy in the matching binary, loaded only when recovery is needed.
-const HUD_ARCHIVE: &[u8] = include_bytes!("../../mods/HD2TriggerHUD/HD2TriggerHUD-1.3.3.zip");
+const HUD_ARCHIVE: &[u8] = include_bytes!("../../mods/HD2TriggerHUD/HD2TriggerHUD-1.3.4.zip");
 
 fn ensure_hud_archive(folder: &std::path::Path) -> std::io::Result<()> {
     let target = folder.join("HD2TriggerHUD.zip");

@@ -317,6 +317,21 @@ vm.runInContext(
   databaseContext,
   { filename: "index.html:stratagem-database" },
 );
+{
+  const rebuild = indexSource.slice(indexSource.indexOf("function rebuildStratagemDatabase()"),
+    indexSource.indexOf("async function applyRemoteCatalog("));
+  const fromCache = (remoteCatalogVersion, items) => vm.runInNewContext(
+    rebuild + "\nrebuildStratagemDatabase(); stratagemDB;",
+    { defaultStratagemDB:databaseContext.database, remoteCatalogVersion, remoteCatalogItems:items,
+      customStratagems:[], ensureOcrFields() {}, invalidateOcrCache() {} });
+  const older = [{id:"eagle_gas"}];
+  assert.deepEqual(Array.from(fromCache(14, older), s => s.id),
+    ["eagle_gas", "buzzard_napalm", "buzzard_mini_nuke"]);
+  assert.equal(fromCache(15, older).length, 1, "do not reintroduce removed catalog entries");
+  const disabled = {id:"buzzard_napalm", enabled:false};
+  assert.equal(fromCache(14, [...older, disabled]).length, 3);
+  assert.equal(fromCache(15, [...older, disabled])[1].enabled, false);
+}
 const meltagun = JSON.parse(
   vm.runInContext(
     "JSON.stringify(database.find((stratagem) => stratagem.id === 'wpn_meltagun'))",

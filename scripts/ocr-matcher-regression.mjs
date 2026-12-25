@@ -85,7 +85,7 @@ function evaluate(context, expression) {
   );
 }
 
-// Intentional legacy rule 2: exact lines are removed before fuzzy scores are indexed.
+// Exact rows are excluded from scoring. Preserve their positions in the final loadout.
 {
   const context = matcherContext({
     stratagems: [
@@ -147,6 +147,17 @@ function evaluate(context, expression) {
   const ctx = matcherContext({ stratagems });
   const found = evaluate(ctx, 'matchOcrStratagems("石焚器\\n破盾器")');
   assert.deepEqual(Array.from(found, item => item.id), ["wpn_stone_burner", "wpn_shield_piercer"]);
+  const ids = text => Array.from(evaluate(ctx, `matchOcrStratagems(${JSON.stringify(text)})`), item => item.id);
+  const napalm = "“秃鹫”凝固汽油弹火力网";
+  const nuke = "“秃鹫”迷你核打击";
+  assert.deepEqual(ids([napalm, nuke, "轨道凝固汽油弹火力网", "“飞鹰”凝固汽油弹空袭"].join("\n")),
+    ["buzzard_napalm", "buzzard_mini_nuke", "orb_napalm", "eagle_napalm"]);
+  assert.deepEqual(ids("秃鹫迷你核打击"), ["buzzard_mini_nuke"]);
+  assert.deepEqual(ids("秃鹰凝固汽油弹火力网"), ["buzzard_napalm"]);
+  assert.deepEqual(ids("轨道凝固汽油弹火力冈"), ["orb_napalm"]);
+  assert.deepEqual(ids("秃鹰凝固汽油弹火力网\n轨道凝固汽油弹火力冈"), ["buzzard_napalm", "orb_napalm"]);
+  assert.deepEqual(ids("机枪\n“秃鹫”迷你核打击\n秃鹰凝固汽油弹火力网"),
+    ["wpn_mg", "buzzard_mini_nuke", "buzzard_napalm"]);
 }
 
 console.log("OCR matcher legacy-regression tests passed.");

@@ -14,7 +14,7 @@ const packer = path.resolve(toolDir, 'gui_assets.py');
 if (!fs.existsSync(packer)) throw Error('MDL3 gui_assets.py is missing.');
 const python = arg('--python') || 'python';
 const output = path.resolve(arg('--out') || path.join(root, 'artifacts', 'mdl3'));
-const version = '1.3.3';
+const version = '1.3.4';
 const build = path.join(output, 'HD2TriggerHUD-' + version);
 const pngDir = path.join(output, 'icons');
 fs.mkdirSync(build, { recursive: true });

@@ -164,6 +164,21 @@ assert.ok(!rendered[1].innerHTML.includes("startMacroBind"), "unbound appended g
 console.log("MDL3: live bindings, SOS exclusion, mission-first ordering, fixed mission tail, sorted shortcut indices, normal codes, unknown gear and restoration passed.");
 
 const rich = rows => wrap(rows).replace("HD2LOADOUT1","HD2LOADOUT3");
+// A campaign-granted Buzzard strike still uses an attack icon, including
+// when the Hub supplies an internal name without a known sequence or vice versa.
+for (const [type, name, code, id] of [
+    [46, "BomberCarpetNapalm", "WAADSS", "buzzard_napalm"],
+    [156, "BomberNuke", "WASSWW", "buzzard_mini_nuke"],
+]) {
+    const entry = api.parse(rich([["G",type,name,code,"ready",0].join("\t")])).entries[0];
+    assert.equal(catalog.find(s => s.id === id).seq.join(""), code);
+    for (const sample of [entry, {...entry, code:""}, {...entry, name:""}]) {
+        const {strat} = api.slots([sample], catalog, [])[0];
+        assert.equal(strat.hudIcon, id);
+        assert.equal(strat.seq.join(""), sample.code);
+        assert.notEqual(strat.grp, "mission");
+    }
+}
 // Data Hub 0.7.5 uses internal names for the Desert Legionnaires stratagems.
 {
     const live = api.parse(rich([
