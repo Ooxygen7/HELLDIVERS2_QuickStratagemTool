@@ -34,7 +34,7 @@ test("store initializes, signs and verifies the seed snapshot", async (t) => {
   const { store, directory } = await fixture(t);
   const { manifest, catalog } = await store.current();
   assert.equal(manifest.catalogVersion, 1);
-  assert.equal(catalog.items.length, 103);
+  assert.equal(catalog.items.length, 105);
   assert.equal(await store.verifyCurrent(), true);
   assert.match(await readFile(path.join(directory, "keys", "public.pem"), "utf8"), /PUBLIC KEY/);
 });

@@ -45,7 +45,7 @@ test("public manifest and immutable catalog are available", async (t) => {
   assert.match(manifestResponse.headers.get("cache-control"), /max-age=60/);
   assert.equal(manifestResponse.headers.get("x-content-type-options"), "nosniff");
   const catalogResponse = await fetch(`${base}${manifest.catalogPath}`);
-  assert.equal((await catalogResponse.json()).items.length, 103);
+  assert.equal((await catalogResponse.json()).items.length, 105);
   assert.match(catalogResponse.headers.get("cache-control"), /immutable/);
 });
 
@@ -122,9 +122,9 @@ test("startup validation rejects an incomplete bundled icon package", async (t) 
   t.after(() => rm(emptyDirectory, { recursive: true, force: true }));
   await assert.rejects(
     validateBundledIcons(store, emptyDirectory),
-    /Bundled icon validation failed \(103 missing\)/,
+    /Bundled icon validation failed \(105 missing\)/,
   );
-  assert.equal(await validateBundledIcons(store, path.join(root, "bundled-icons")), 103);
+  assert.equal(await validateBundledIcons(store, path.join(root, "bundled-icons")), 105);
 });
 
 test("admin can be fail-closed while public catalog remains available", async (t) => {

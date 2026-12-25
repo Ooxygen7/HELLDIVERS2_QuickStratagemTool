@@ -1,6 +1,6 @@
 -- HD2-Addon: mods/hd2trigger/hud
 -- Display and Data Hub export only. Keyboard input stays in the Windows trigger.
-local mod = {name = "战备触发器 HUD / HD2 Trigger HUD", version = "1.3.3", author = "HD2 Trigger"}
+local mod = {name = "战备触发器 HUD / HD2 Trigger HUD", version = "1.3.4", author = "HD2 Trigger"}
 local data_dir = "__HD2_TRIGGER_DATA_DIR__"
 local directions = {up = "W", down = "S", left = "A", right = "D"}
 local path, canvas, frame, session, revision, last, last_draw

@@ -2835,6 +2835,66 @@
       },
       "enabled": true,
       "order": 102
+    },
+    {
+      "id": "buzzard_napalm",
+      "grp": "eagle",
+      "name": {
+        "zh": "“秃鹫”凝固汽油弹火力网",
+        "en": "Buzzard Napalm Barrage"
+      },
+      "aliases": [
+        "秃鹫凝固汽油弹火力网",
+        "秃鹫燃烧弹",
+        "BomberCarpetNapalm"
+      ],
+      "ocr": [
+        "“秃鹫”凝固汽油弹火力网"
+      ],
+      "seq": [
+        "W",
+        "A",
+        "A",
+        "D",
+        "S",
+        "S"
+      ],
+      "icon": {
+        "kind": "bundled",
+        "value": "Buzzard_Napalm_Barrage_Stratagem_Icon_Background.svg"
+      },
+      "enabled": true,
+      "order": 103
+    },
+    {
+      "id": "buzzard_mini_nuke",
+      "grp": "eagle",
+      "name": {
+        "zh": "“秃鹫”迷你核打击",
+        "en": "Buzzard Mini-Nuke Strike"
+      },
+      "aliases": [
+        "秃鹫迷你核打击",
+        "迷你核弹",
+        "BomberNuke"
+      ],
+      "ocr": [
+        "“秃鹫”迷你核打击"
+      ],
+      "seq": [
+        "W",
+        "A",
+        "S",
+        "S",
+        "W",
+        "W"
+      ],
+      "icon": {
+        "kind": "bundled",
+        "value": "Buzzard_Mini-Nuke_Strike_Stratagem_Icon_Background.svg"
+      },
+      "enabled": true,
+      "order": 104
     }
   ]
 }

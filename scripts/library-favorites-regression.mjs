@@ -130,4 +130,10 @@ assert.ok(saves.some(save => save.filename === "custom_strats.json" && save.data
 run("currentLang = 'en'; toggleFavoriteStratagem('eagle_a')");
 assert.equal(headers()[0], "Favorites");
 assert.equal(cards()[0].title, "Right-click to unfavorite");
+run(`stratagemDB.push({id:'buzzard_napalm', grp:'eagle', name:{zh:'秃鹫',en:'Buzzard'}, icon:'buzzard.svg'});
+  renderLibrary();`);
+assert.equal(headers().at(-1), "Buzzard strikes");
+assert.equal(cards().filter(card => card.innerHTML.includes("buzzard.svg")).length, 1);
+run("currentLang = 'zh'; renderLibrary()");
+assert.equal(headers().at(-1), "秃鹫系");
 console.log("Library favorites: persistence, search, selection, localization, and custom deletion passed.");

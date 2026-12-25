@@ -12,10 +12,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 test("seed catalog contains valid normalized items", async () => {
   const seed = JSON.parse(await readFile(path.join(root, "data", "seed-catalog.json"), "utf8"));
   const items = normalizeItems(seed.items);
-  assert.equal(items.length, 103);
+  assert.equal(items.length, 105);
   for (const [id, label, code] of [
     ["wpn_stone_burner", "石焚器", "SDWSS"],
     ["wpn_shield_piercer", "破盾器", "SWADSW"],
+    ["buzzard_napalm", "“秃鹫”凝固汽油弹火力网", "WAADSS"],
+    ["buzzard_mini_nuke", "“秃鹫”迷你核打击", "WASSWW"],
   ]) {
     const item = items.find(entry => entry.id === id);
     assert.deepEqual(item.ocr, [label]);

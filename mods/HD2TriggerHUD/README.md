@@ -1,5 +1,11 @@
 # 战备触发器 HUD
 
+触发器 2.1.20 随附 HUD 1.3.4，列表和轮盘已加入“秃鹫”凝固汽油弹火力网与“秃鹫”迷你核打击的图标。请在 Arsenal 中用随附的 ZIP 更新旧 HUD 并重新部署。使用 MDL3.6 时，请同时勾选 MDL3.6 和 HD2 Data Hub。
+
+Trigger 2.1.20 includes HUD 1.3.4 with Buzzard Napalm Barrage and Buzzard Mini-Nuke Strike icons for both the list and the wheel. Import the bundled ZIP in Arsenal, replace the old HUD and deploy. With MDL3.6, enable both MDL3.6 and HD2 Data Hub.
+
+[凝固汽油弹火力网 / Buzzard Napalm Barrage](https://helldivers.wiki.gg/wiki/File:Buzzard_Napalm_Barrage_Stratagem_Icon_Background.svg) · [迷你核打击 / Buzzard Mini-Nuke Strike](https://helldivers.wiki.gg/wiki/File:Buzzard_Mini-Nuke_Strike_Stratagem_Icon_Background.svg) · SVG by Dogo314, Helldivers Wiki.
+
 触发器 2.1.18 随附 HUD 1.3.3。新版为列表和轮盘增加了 [BOM-30 石焚器](https://helldivers.wiki.gg/wiki/BOM-30_Stone_Burner) 和 [DI-2 破盾器](https://helldivers.wiki.gg/wiki/DI-2_Shield_Piercer) 的图标。图标沿用 Helldivers Wiki 上 Dogo314 绘制的原始 SVG。已安装旧版模组的用户需在 Arsenal 中重新导入并部署随附的 ZIP。
 
 Trigger 2.1.18 includes HUD 1.3.3 with Stone Burner and Shield Piercer icons for both HUD layouts. The original SVGs are by Dogo314 on the Helldivers Wiki. Import and deploy the bundled ZIP in Arsenal to update an older HUD.
